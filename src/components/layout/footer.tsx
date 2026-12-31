@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Shield } from "lucide-react";
 import { BrandName } from "@/components/ui/brand-name";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { FooterLinks } from "@/components/layout/footer-links";
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/types/i18n.types";
@@ -13,6 +14,8 @@ export interface FooterProps {
 
 export function Footer({ locale = defaultLocale, dict, commonDict }: FooterProps) {
   const currentYear = 2026;
+  const copyrightText = dict.copyright.replace("{{year}}", currentYear.toString());
+  const copyrightParts = copyrightText.split("clouburstlab");
 
   return (
     <footer className="border-t bg-background/50 backdrop-blur-sm py-12 md:py-16">
@@ -89,8 +92,28 @@ export function Footer({ locale = defaultLocale, dict, commonDict }: FooterProps
         <div className="pt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <FooterLinks locale={locale} dict={commonDict} />
-            <p className="mt-2 sm:mt-0">
-              {dict.copyright.replace('{{year}}', currentYear.toString())}
+            <p className="mt-2 sm:mt-0 inline-flex items-center flex-wrap justify-center gap-1">
+              {copyrightParts.length > 1 ? (
+                <>
+                  <span>{copyrightParts[0]}</span>
+                  <a
+                    href="https://clouburstlab.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center hover:opacity-85 transition-opacity"
+                  >
+                    <BrandLogo
+                      inline
+                      width={80}
+                      height={18}
+                      className="h-3 w-auto object-contain"
+                    />
+                  </a>
+                  <span>{copyrightParts.slice(1).join("clouburstlab")}</span>
+                </>
+              ) : (
+                copyrightText
+              )}
             </p>
           </div>
           <div className="flex items-center gap-4">

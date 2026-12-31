@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import Image from "next/image";
 import { BackgroundStars } from "@/components/landing/background-stars";
 import { resolveLocale, getDictionary } from "@/lib/i18n/server";
 import { getFullProfile } from "@/actions/profile/get-profile";
@@ -14,8 +13,7 @@ import {
   ProfileSidebarSkeleton,
 } from "@/components/profile/profile-skeletons";
 import { Shield } from "lucide-react";
-import iconLight from "@/assets/icon_light.svg";
-import iconDark from "@/assets/icon_dark.svg";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import type { Locale } from "@/lib/i18n/config";
 import { Dictionaries } from "@/types/i18n.types";
 
@@ -129,20 +127,7 @@ export default async function ProfileLayout({
               rel="noopener noreferrer"
               className="hidden sm:flex items-center hover:opacity-85 transition-opacity"
             >
-              {/* Dark Mode Logo */}
-              <Image
-                src={iconDark}
-                alt="clouburstlab"
-                priority
-                className="hidden dark:block w-32 h-auto object-contain"
-              />
-              {/* Light Mode Logo */}
-              <Image
-                src={iconLight}
-                alt="clouburstlab"
-                priority
-                className="block dark:hidden w-32 h-auto object-contain"
-              />
+              <BrandLogo priority width={112} height={24} className="h-5 w-auto object-contain" />
             </Link>
 
             <SignOutButton locale={locale} />

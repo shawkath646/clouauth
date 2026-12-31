@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { Shield, Sun, Moon } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { updateProfilePreferences } from "@/actions/profile/personal-info.actions";
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/types/i18n.types";
-import iconLight from "@/assets/icon_light.svg";
-import iconDark from "@/assets/icon_dark.svg";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export interface NavigationProps {
   locale?: Locale;
@@ -66,20 +64,14 @@ export function Navigation({ locale = defaultLocale, dict }: NavigationProps) {
             <Moon className="h-4 w-4 block dark:hidden" />
           </button>
           
-          <div className="hidden sm:block">
-            <Image 
-              src={iconDark} 
-              alt="Logo" 
-              priority 
-              className="hidden dark:block w-36 h-auto object-contain" 
-            />
-            <Image 
-              src={iconLight} 
-              alt="Logo" 
-              priority 
-              className="block dark:hidden w-36 h-auto object-contain" 
-            />
-          </div>
+          <a
+            href="https://clouburstlab.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:flex items-center hover:opacity-85 transition-opacity"
+          >
+            <BrandLogo priority width={112} height={24} className="h-5 w-auto object-contain" />
+          </a>
         </div>
 
       </div>

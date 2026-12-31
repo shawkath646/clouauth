@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { BackgroundStars } from "@/components/landing/background-stars";
@@ -7,8 +6,7 @@ import { getDictionary, resolveLocale } from "@/lib/i18n/server";
 import { FooterLinks } from "@/components/layout/footer-links";
 import { ReCaptchaDisclaimer } from "@/lib/recaptcha/client";
 import { locales, type Locale } from "@/lib/i18n/config";
-import iconLight from "@/assets/icon_light.svg";
-import iconDark from "@/assets/icon_dark.svg";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));
@@ -44,20 +42,7 @@ async function AuthLocalizedShell({
           href={`/${locale}`}
           className="transition-transform hover:scale-101 pointer-events-auto shrink-0"
         >
-          {/* Light Mode Logo */}
-          <Image
-            src={iconLight}
-            alt="clouburstlab Logo"
-            className="w-32 sm:w-40 h-auto object-contain dark:hidden"
-            priority
-          />
-          {/* Dark Mode Logo */}
-          <Image
-            src={iconDark}
-            alt="clouburstlab Logo"
-            className="w-40 sm:w-48 h-auto object-contain hidden dark:block"
-            priority
-          />
+          <BrandLogo priority width={120} height={26} className="h-5 sm:h-6 w-auto object-contain" />
         </Link>
       </div>
     </>

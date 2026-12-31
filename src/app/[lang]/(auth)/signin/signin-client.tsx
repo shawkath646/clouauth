@@ -95,20 +95,18 @@ export default function SigninClient({
           const effectiveAuthRequest =
             authRequest || searchParams.get(AUTH_REQUEST_PARAM);
 
-          if (effectiveAuthRequest) {
-            router.push(
-              `/${locale}/consent?${AUTH_REQUEST_PARAM}=${encodeURIComponent(effectiveAuthRequest)}`
-            );
-          } else {
-            const returnTo = searchParams.get("return_to");
-            router.push(getSafeReturnTo(returnTo, locale));
-          }
-          router.refresh();
+          const destination = effectiveAuthRequest
+            ? `/${locale}/consent?${AUTH_REQUEST_PARAM}=${encodeURIComponent(effectiveAuthRequest)}`
+            : getSafeReturnTo(searchParams.get("return_to"), locale);
+
+          // Use full navigation so newly issued session cookies & RSC state are completely fresh
+          // without hitting stale Next.js client router cache redirects.
+          window.location.assign(destination);
           break;
         }
       }
     },
-    [router, searchParams, locale, authRequest]
+    [searchParams, locale, authRequest]
   );
 
   useEffect(() => {

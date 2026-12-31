@@ -21,7 +21,10 @@ async function ProfilePersonalContent({ lang }: { lang: string }) {
   const result = await getFullProfile();
 
   if (!result.success || !result.data) {
-    redirect(`/${locale}/signin`);
+    if (result.error === "Unauthorized") {
+      redirect(`/${locale}/signin`);
+    }
+    throw new Error(result.error || "Failed to load personal info.");
   }
 
   return (

@@ -206,7 +206,8 @@ async function handleClientCredentialsGrant(params: TokenRequestParams) {
   const effectiveScope = requested.join(" ");
   const tokenData = await createClientCredentialsSession(
     clientId,
-    effectiveScope
+    effectiveScope,
+    { appId: clientApp.app_id, isFirstParty: clientApp.is_first_party }
   );
 
   return withSsoCors(
@@ -291,7 +292,8 @@ async function handleRefreshTokenGrant(
   const tokenData = await createOAuthSession(
     String(payload.sub),
     tokenClientId,
-    effectiveScope
+    effectiveScope,
+    { appId: clientApp.app_id, isFirstParty: clientApp.is_first_party }
   );
 
   const idToken = await generateIdToken(
@@ -412,7 +414,8 @@ async function handleAuthorizationCodeGrant(
   const tokenData = await createOAuthSession(
     String(payload.user_id),
     clientId,
-    effectiveScope
+    effectiveScope,
+    { appId: clientApp.app_id, isFirstParty: clientApp.is_first_party }
   );
 
   const idToken = await generateIdToken(

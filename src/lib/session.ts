@@ -4,7 +4,12 @@ import crypto from "crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify, importJWK, type JWTPayload } from "jose";
+import {
+  getOrCreateActiveSigningKey,
+  decryptSigningPrivateKey,
+  getActivePublicJwks,
+} from "@/lib/sso/signing-keys";
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase";
 import { toDate, toNullableDate } from "@/utils/date-time";
@@ -35,10 +40,11 @@ import { jwtSecret as secret } from "@/utils/jwt.server";
 const issuer = getEnv("NEXT_PUBLIC_BASE_URL");
 
 const REFRESH_GRACE_MS = 120 * 1000;
+const SESSION_GRACE_MS = 60 * 1000;
 const REMEMBER_ME_THRESHOLD_MS =
   ((REFRESH_TOKEN_TTL + REFRESH_TOKEN_TTL_REMEMBER_ME) / 2) * 1000;
 
-const SESSION_RESOLVE_TIMEOUT_MS = 5000;
+const SESSION_RESOLVE_TIMEOUT_MS = 12000;
 
 const ACCESS_TOKEN_TTL_S = 3600;
 const OAUTH_REFRESH_TOKEN_TTL_S = 30 * 24 * 3600;
@@ -67,6 +73,7 @@ function parseToken(token: unknown): { id: string; value: string } | null {
 
 const SECRET_SESSION_FIELDS = [
   "session_token_hash",
+  "previous_session_token_hash",
   "refresh_token_hash",
   "previous_refresh_token_hash",
 ] as const;
@@ -183,11 +190,13 @@ async function setSessionCookies(tokens: SessionData, refreshTtl: number) {
     tokens.sessionToken,
     getSecureCookieOptions({ maxAge: SESSION_TOKEN_TTL })
   );
-  cookieStore.set(
-    COOKIE_REFRESH_TOKEN_NAME,
-    tokens.refreshToken,
-    getSecureCookieOptions({ maxAge: refreshTtl })
-  );
+  if (tokens.refreshToken) {
+    cookieStore.set(
+      COOKIE_REFRESH_TOKEN_NAME,
+      tokens.refreshToken,
+      getSecureCookieOptions({ maxAge: refreshTtl })
+    );
+  }
 }
 
 async function clearSessionCookies() {
@@ -218,29 +227,34 @@ function matchRefreshToken(
 const isRememberMeSession = (session: DBUserSession) =>
   new Date(session.expires_on).getTime() - new Date(session.created_on).getTime() > REMEMBER_ME_THRESHOLD_MS;
 
+function mapSessionDoc(id: string, d: Record<string, unknown>): DBUserSession {
+  return {
+    id,
+    user_id: d.user_id as string,
+    session_token_hash: d.session_token_hash as string,
+    previous_session_token_hash: (d.previous_session_token_hash as string | null) ?? null,
+    previous_session_expires_on: toNullableDate(d.previous_session_expires_on),
+    refresh_token_hash: d.refresh_token_hash as string,
+    previous_refresh_token_hash: (d.previous_refresh_token_hash as string | null) ?? null,
+    created_on: toDate(d.created_on),
+    updated_on: toDate(d.updated_on),
+    last_authenticated_on: toDate(d.last_authenticated_on),
+    session_expires_on: toDate(d.session_expires_on),
+    expires_on: toDate(d.expires_on),
+    revoked_on: toNullableDate(d.revoked_on),
+    ip_address: (d.ip_address as string | null) ?? null,
+    user_agent: (d.user_agent as string | null) ?? null,
+    device_name: (d.device_name as string | null) ?? null,
+    device_fingerprint: (d.device_fingerprint as string | null) ?? null,
+  };
+}
+
 // Session Database Helpers (Direct Firestore)
 export async function findSessionById(sessionId: string): Promise<DBUserSession | null> {
   try {
     const doc = await db.collection("user_sessions").doc(sessionId).get();
     if (!doc.exists) return null;
-    const d = doc.data()!;
-    return {
-      id: doc.id,
-      user_id: d.user_id,
-      session_token_hash: d.session_token_hash,
-      refresh_token_hash: d.refresh_token_hash,
-      previous_refresh_token_hash: d.previous_refresh_token_hash ?? null,
-      created_on: toDate(d.created_on),
-      updated_on: toDate(d.updated_on),
-      last_authenticated_on: toDate(d.last_authenticated_on),
-      session_expires_on: toDate(d.session_expires_on),
-      expires_on: toDate(d.expires_on),
-      revoked_on: toNullableDate(d.revoked_on),
-      ip_address: d.ip_address ?? null,
-      user_agent: d.user_agent ?? null,
-      device_name: d.device_name ?? null,
-      device_fingerprint: d.device_fingerprint ?? null,
-    };
+    return mapSessionDoc(doc.id, doc.data()!);
   } catch (error) {
     console.error("[Session] Error querying session:", error instanceof Error ? error.message : error);
     return null;
@@ -249,26 +263,7 @@ export async function findSessionById(sessionId: string): Promise<DBUserSession 
 
 export async function getUserSessions(userId: string): Promise<DBUserSession[]> {
   const snap = await db.collection("user_sessions").where("user_id", "==", userId).get();
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      user_id: data.user_id,
-      session_token_hash: data.session_token_hash,
-      refresh_token_hash: data.refresh_token_hash,
-      previous_refresh_token_hash: data.previous_refresh_token_hash ?? null,
-      created_on: toDate(data.created_on),
-      updated_on: toDate(data.updated_on),
-      last_authenticated_on: toDate(data.last_authenticated_on),
-      session_expires_on: toDate(data.session_expires_on),
-      expires_on: toDate(data.expires_on),
-      revoked_on: toNullableDate(data.revoked_on),
-      ip_address: data.ip_address ?? null,
-      user_agent: data.user_agent ?? null,
-      device_name: data.device_name ?? null,
-      device_fingerprint: data.device_fingerprint ?? null,
-    };
-  });
+  return snap.docs.map((d) => mapSessionDoc(d.id, d.data()));
 }
 
 export async function updateSession(sessionId: string, data: Partial<DBUserSession>): Promise<void> {
@@ -278,6 +273,11 @@ export async function updateSession(sessionId: string, data: Partial<DBUserSessi
   };
   if (data.session_expires_on) {
     updatePayload.session_expires_on = Timestamp.fromDate(new Date(data.session_expires_on));
+  }
+  if (data.previous_session_expires_on !== undefined) {
+    updatePayload.previous_session_expires_on = data.previous_session_expires_on
+      ? Timestamp.fromDate(new Date(data.previous_session_expires_on))
+      : null;
   }
   if (data.expires_on) {
     updatePayload.expires_on = Timestamp.fromDate(new Date(data.expires_on));
@@ -354,10 +354,16 @@ export async function createSession(
   let sessionId: string;
   if (!devSnap.empty) {
     const existing = devSnap.docs[0];
+    const existingData = existing.data();
     sessionId = existing.id;
     await updateSession(sessionId, {
       ...sessionFields,
-      previous_refresh_token_hash: null,
+      // Keep the prior session token valid briefly so concurrent tabs do not bounce to /signin
+      previous_session_token_hash: (existingData.session_token_hash as string | null) ?? null,
+      previous_session_expires_on: existingData.session_token_hash
+        ? new Date(now.getTime() + SESSION_GRACE_MS)
+        : null,
+      previous_refresh_token_hash: (existingData.refresh_token_hash as string | null) ?? null,
       revoked_on: null,
     });
   } else {
@@ -367,6 +373,8 @@ export async function createSession(
       user_id: userId,
       device_fingerprint: deviceFingerprint,
       ...sessionFields,
+      previous_session_token_hash: null,
+      previous_session_expires_on: null,
       previous_refresh_token_hash: null,
       revoked_on: null,
       created_on: Timestamp.now(),
@@ -391,39 +399,123 @@ export async function refreshSession(
   if (!parsed) throw new Error("invalid_token_format");
 
   const presentedHash = hashToken(parsed.value);
-  const session = await findSessionById(parsed.id);
+  const sessionRef = db.collection("user_sessions").doc(parsed.id);
 
-  if (!session) throw new Error("invalid_grant");
-  if (session.revoked_on) throw new Error("session_revoked");
-  if (new Date(session.expires_on) < new Date()) throw new Error("session_expired");
+  const result = await db.runTransaction(async (tx) => {
+    const doc = await tx.get(sessionRef);
+    if (!doc.exists) throw new Error("invalid_grant");
 
-  const match = matchRefreshToken(session, presentedHash);
-  if (!match) {
-    await revokeSession(session.id);
-    throw new Error("invalid_grant");
-  }
-  if (match === "previous") throw new Error("concurrent_refresh");
+    const session = mapSessionDoc(doc.id, doc.data()!);
+    const now = new Date();
 
-  const tokens = mintTokens(isRememberMeSession(session), new Date(session.expires_on));
+    if (session.revoked_on) throw new Error("session_revoked");
+    if (new Date(session.expires_on) < now) throw new Error("session_expired");
 
-  await updateSession(session.id, {
-    session_token_hash: tokens.sessionHash,
-    refresh_token_hash: tokens.refreshHash,
-    previous_refresh_token_hash: session.refresh_token_hash,
-    session_expires_on: tokens.sessionExpiresOn,
+    const match = matchRefreshToken(session, presentedHash);
+    if (!match) {
+      tx.update(sessionRef, {
+        revoked_on: Timestamp.now(),
+        updated_on: Timestamp.now(),
+      });
+      throw new Error("invalid_grant");
+    }
+
+    const rememberMe = isRememberMeSession(session);
+    const refreshExpiresOn = new Date(session.expires_on);
+    const graceExpiry = new Date(now.getTime() + SESSION_GRACE_MS);
+
+    // Concurrent refresh within grace window: issue a fresh session token WITHOUT rotating RT again,
+    // preserving both the newer RT and the previous ST for 60s so neither parallel request fails.
+    if (match === "previous") {
+      const sessionTokenVal = generateRandomValue();
+      const sessionHash = hashToken(sessionTokenVal);
+      const sessionExpiresOn = new Date(now.getTime() + SESSION_TOKEN_TTL * 1000);
+
+      tx.update(sessionRef, {
+        session_token_hash: sessionHash,
+        previous_session_token_hash: session.session_token_hash,
+        previous_session_expires_on: Timestamp.fromDate(graceExpiry),
+        session_expires_on: Timestamp.fromDate(sessionExpiresOn),
+        updated_on: Timestamp.now(),
+      });
+
+      const sessionData: SessionData = {
+        sessionToken: `${session.id}.${sessionTokenVal}`,
+        refreshToken: null,
+        sessionExpiresOn,
+        refreshExpiresOn,
+      };
+      return { sessionData, ttl: rememberMe ? REFRESH_TOKEN_TTL_REMEMBER_ME : REFRESH_TOKEN_TTL };
+    }
+
+    // Standard current refresh: atomically rotate both ST and RT while preserving 60s ST grace & 120s RT grace
+    const tokens = mintTokens(rememberMe, refreshExpiresOn);
+
+    tx.update(sessionRef, {
+      session_token_hash: tokens.sessionHash,
+      previous_session_token_hash: session.session_token_hash,
+      previous_session_expires_on: Timestamp.fromDate(graceExpiry),
+      refresh_token_hash: tokens.refreshHash,
+      previous_refresh_token_hash: session.refresh_token_hash,
+      session_expires_on: Timestamp.fromDate(tokens.sessionExpiresOn),
+      updated_on: Timestamp.now(),
+    });
+
+    return {
+      sessionData: tokens.toSessionData(session.id),
+      ttl: tokens.ttl,
+    };
   });
 
-  const sessionData = tokens.toSessionData(session.id);
-  if (setCookies) await setSessionCookies(sessionData, tokens.ttl);
-  return sessionData;
+  if (setCookies) {
+    await setSessionCookies(result.sessionData, result.ttl);
+  }
+  return result.sessionData;
 }
 
-const isSessionTokenValid = (session: DBUserSession, hash: string) =>
-  new Date(session.session_expires_on) >= new Date() &&
-  timingSafeEqualStr(session.session_token_hash, hash);
+const isSessionTokenValid = (session: DBUserSession, hash: string): boolean => {
+  const now = Date.now();
+  if (
+    new Date(session.session_expires_on).getTime() >= now &&
+    timingSafeEqualStr(session.session_token_hash, hash)
+  ) {
+    return true;
+  }
+  if (
+    session.previous_session_token_hash &&
+    session.previous_session_expires_on &&
+    new Date(session.previous_session_expires_on).getTime() >= now &&
+    timingSafeEqualStr(session.previous_session_token_hash, hash)
+  ) {
+    return true;
+  }
+  return false;
+};
 
 const isRefreshTokenValid = (session: DBUserSession, hash: string) =>
   new Date(session.expires_on) >= new Date() && matchRefreshToken(session, hash) !== null;
+
+/**
+ * Lightweight 1-read session token check for middleware/proxy (no extra user/email/prefs reads).
+ * Returns "valid", "invalid", or "error" (so transient DB errors never clear cookies or force logout).
+ */
+export async function checkSessionTokenStatus(
+  sessionToken: string
+): Promise<"valid" | "invalid" | "error"> {
+  const parsed = parseToken(sessionToken);
+  if (!parsed) return "invalid";
+
+  try {
+    const doc = await db.collection("user_sessions").doc(parsed.id).get();
+    if (!doc.exists) return "invalid";
+    const session = mapSessionDoc(doc.id, doc.data()!);
+    if (session.revoked_on) return "invalid";
+    return isSessionTokenValid(session, hashToken(parsed.value)) ? "valid" : "invalid";
+  } catch (error) {
+    console.error("[Session] Transient error checking session token:", error instanceof Error ? error.message : error);
+    return "error";
+  }
+}
 
 async function resolveUserSession(
   token: string,
@@ -504,10 +596,15 @@ export const getUserSession = cache(async () => {
 export const signOut = async () => {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(COOKIE_SESSION_TOKEN_NAME)?.value;
-  const parsed = parseToken(sessionToken);
+  const refreshToken = cookieStore.get(COOKIE_REFRESH_TOKEN_NAME)?.value;
+  const parsed = parseToken(sessionToken) ?? parseToken(refreshToken);
 
   if (parsed?.id) {
-    await revokeSession(parsed.id);
+    try {
+      await revokeSession(parsed.id);
+    } catch {
+      // Session may already be deleted/expired
+    }
   }
 
   await clearSessionCookies();
@@ -679,12 +776,21 @@ export async function cleanupExpiredSessions(): Promise<{ userSessions: number; 
   expiredSessionsSnap.docs.forEach((d) => sessionRefsToDelete.add(d.id));
   revokedSessionsSnap.docs.forEach((d) => sessionRefsToDelete.add(d.id));
 
-  const batch = db.batch();
-  sessionRefsToDelete.forEach((id) => batch.delete(db.collection("user_sessions").doc(id)));
-  tempSnap.docs.forEach((d) => batch.delete(d.ref));
-  tokenSnap.docs.forEach((d) => batch.delete(d.ref));
+  const allRefs = [
+    ...Array.from(sessionRefsToDelete).map((id) => db.collection("user_sessions").doc(id)),
+    ...tempSnap.docs.map((d) => d.ref),
+    ...tokenSnap.docs.map((d) => d.ref),
+  ];
 
-  await batch.commit();
+  const BATCH_LIMIT = 450;
+  for (let i = 0; i < allRefs.length; i += BATCH_LIMIT) {
+    const chunk = allRefs.slice(i, i + BATCH_LIMIT);
+    const batch = db.batch();
+    for (const ref of chunk) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
 
   return {
     userSessions: sessionRefsToDelete.size,
@@ -697,16 +803,60 @@ export const cleanupAllExpiredSessions = cleanupExpiredSessions;
 // OAuth JWT Sessions
 type OAuthTokenType = "access_token" | "refresh_token" | "client_credentials";
 
-function signToken(params: {
-  type: OAuthTokenType;
+export interface OAuthTokenMeta {
+  appId?: string;
+  isFirstParty?: boolean;
+}
+
+async function signAsymmetricToken(params: {
+  type: "access_token" | "client_credentials";
   sub: string;
   clientId: string;
+  appId?: string;
+  isFirstParty?: boolean;
   scope: string;
   ttlSeconds: number;
-}) {
-  const { type, sub, clientId, scope, ttlSeconds } = params;
-  return new SignJWT({ sub, client_id: clientId, scope, type })
-    .setProtectedHeader({ alg: "HS256" })
+}): Promise<string> {
+  const { type, sub, clientId, appId, isFirstParty, scope, ttlSeconds } = params;
+  const signingKey = await getOrCreateActiveSigningKey();
+  const privateJwk = decryptSigningPrivateKey(signingKey.privateKey);
+  const privateKey = await importJWK(privateJwk, "RS256");
+
+  return new SignJWT({
+    sub,
+    client_id: clientId,
+    ...(appId ? { app_id: appId } : {}),
+    is_first_party: Boolean(isFirstParty),
+    scope,
+    type,
+  })
+    .setProtectedHeader({ alg: "RS256", kid: signingKey.kid, typ: "JWT" })
+    .setIssuer(issuer)
+    .setAudience(clientId)
+    .setJti(crypto.randomUUID())
+    .setIssuedAt()
+    .setExpirationTime(`${ttlSeconds}s`)
+    .sign(privateKey);
+}
+
+function signRefreshToken(params: {
+  sub: string;
+  clientId: string;
+  appId?: string;
+  isFirstParty?: boolean;
+  scope: string;
+  ttlSeconds: number;
+}): Promise<string> {
+  const { sub, clientId, appId, isFirstParty, scope, ttlSeconds } = params;
+  return new SignJWT({
+    sub,
+    client_id: clientId,
+    ...(appId ? { app_id: appId } : {}),
+    is_first_party: Boolean(isFirstParty),
+    scope,
+    type: "refresh_token" satisfies OAuthTokenType,
+  })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(issuer)
     .setAudience(clientId)
     .setJti(crypto.randomUUID())
@@ -715,24 +865,49 @@ function signToken(params: {
     .sign(secret);
 }
 
-const verifyOAuthToken = (token: string) =>
-  jwtVerify(token, secret, { algorithms: ["HS256"], issuer });
+export async function verifyOAuthToken(token: string): Promise<{ payload: JWTPayload }> {
+  // 1. Verify RS256 access_token / client_credentials via active public JWKS
+  try {
+    const publicJwks = await getActivePublicJwks();
+    for (const jwk of publicJwks) {
+      try {
+        const key = await importJWK(jwk, "RS256");
+        return await jwtVerify(token, key, { algorithms: ["RS256"], issuer });
+      } catch {
+        // Try next active public JWK
+      }
+    }
+  } catch {
+    // Fall through to HS256 refresh token verification
+  }
 
-export async function createOAuthSession(userId: string, clientId: string, scope: string) {
+  // 2. Verify HS256 refresh_token
+  return jwtVerify(token, secret, { algorithms: ["HS256"], issuer });
+}
+
+export async function createOAuthSession(
+  userId: string,
+  clientId: string,
+  scope: string,
+  meta?: OAuthTokenMeta
+) {
   const finalScope = scope || DEFAULT_USER_SCOPE;
 
   const [accessToken, refreshToken] = await Promise.all([
-    signToken({
+    signAsymmetricToken({
       type: "access_token",
       sub: userId,
       clientId,
+      appId: meta?.appId,
+      isFirstParty: meta?.isFirstParty,
       scope: finalScope,
       ttlSeconds: ACCESS_TOKEN_TTL_S,
     }),
-    signToken({
-      type: "refresh_token",
+    signRefreshToken({
       sub: userId,
       clientId,
+      appId: meta?.appId,
+      isFirstParty: meta?.isFirstParty,
       scope: finalScope,
       ttlSeconds: OAUTH_REFRESH_TOKEN_TTL_S,
     }),
@@ -741,13 +916,19 @@ export async function createOAuthSession(userId: string, clientId: string, scope
   return { accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL_S, scope: finalScope };
 }
 
-export async function createClientCredentialsSession(clientId: string, scope: string) {
+export async function createClientCredentialsSession(
+  clientId: string,
+  scope: string,
+  meta?: OAuthTokenMeta
+) {
   const finalScope = scope || DEFAULT_SERVICE_SCOPE;
 
-  const accessToken = await signToken({
+  const accessToken = await signAsymmetricToken({
     type: "client_credentials",
     sub: clientId,
     clientId,
+    appId: meta?.appId,
+    isFirstParty: meta?.isFirstParty,
     scope: finalScope,
     ttlSeconds: ACCESS_TOKEN_TTL_S,
   });

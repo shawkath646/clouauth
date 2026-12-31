@@ -1,6 +1,6 @@
 export interface SessionData {
     sessionToken: string;
-    refreshToken: string;
+    refreshToken: string | null;
     sessionExpiresOn: Date;
     refreshExpiresOn: Date;
 }
@@ -9,6 +9,8 @@ export interface DBUserSession {
     id: string;
     user_id: string;
     session_token_hash: string;
+    previous_session_token_hash?: string | null;
+    previous_session_expires_on?: Date | string | null;
     refresh_token_hash: string;
     previous_refresh_token_hash?: string | null;
     created_on: Date | string;
@@ -23,7 +25,13 @@ export interface DBUserSession {
     device_fingerprint?: string | null;
 }
 
-export type SafeDBUserSession = Omit<DBUserSession, 'session_token_hash' | 'refresh_token_hash' | 'previous_refresh_token_hash'>;
+export type SafeDBUserSession = Omit<
+    DBUserSession,
+    | 'session_token_hash'
+    | 'previous_session_token_hash'
+    | 'refresh_token_hash'
+    | 'previous_refresh_token_hash'
+>;
 
 export interface DBTempSession {
     id: string;

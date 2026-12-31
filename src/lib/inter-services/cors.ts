@@ -42,7 +42,7 @@ export function getInterServiceCorsHeaders(
 ): Record<string, string> {
   const origin = request.headers.get("origin");
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Authorization, Content-Type, Cookie, X-Requested-With, x-user-id, cache-control",
     "Access-Control-Max-Age": "86400",

@@ -258,12 +258,17 @@ export function ApplicationsSection({
                     variant="ghost"
                     size="sm"
                     onClick={() => {
+                      if (app.oauth?.is_first_party) return;
                       setSelectedApp(app);
                       setIsDeleteOpen(true);
                     }}
-                    disabled={isSubmitting}
-                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-full"
-                    title="Delete App"
+                    disabled={isSubmitting || Boolean(app.oauth?.is_first_party)}
+                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-full disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={
+                      app.oauth?.is_first_party
+                        ? "First-party apps can only be deleted via the backend API"
+                        : "Delete App"
+                    }
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>

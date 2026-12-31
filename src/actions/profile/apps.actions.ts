@@ -58,7 +58,6 @@ const createAppSchema = z.object({
   redirect_uris: z.array(redirectUriSchema).min(1, "At least one redirect URI is required"),
   scopes: z.array(z.string()).optional(),
   client_type: z.enum(["confidential", "public"]).default("confidential"),
-  is_first_party: z.boolean().default(false),
 });
 
 const updateAppSchema = z.object({
@@ -69,7 +68,6 @@ const updateAppSchema = z.object({
   scopes: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),
   client_type: z.enum(["confidential", "public"]).optional(),
-  is_first_party: z.boolean().optional(),
 });
 
 /** Ensures the user owns the specified app, throwing or returning not found otherwise */
@@ -88,7 +86,6 @@ export async function createAppAction(data: {
   redirect_uris: string[];
   scopes?: string[];
   client_type?: "confidential" | "public";
-  is_first_party?: boolean;
 }): Promise<{
   success: boolean;
   app?: DeveloperApp;
@@ -127,7 +124,9 @@ export async function createAppAction(data: {
         scopes: JSON.stringify(parsed.data.scopes || ["openid", "profile", "email"]),
         pkce_required: true,
         token_endpoint_auth_method: isPublic ? "none" : "client_secret_post",
-        is_first_party: parsed.data.is_first_party ?? false,
+        // Apps created through the developer UI are always third-party.
+        // Only the backend inter-service API can provision first-party apps.
+        is_first_party: false,
       }
     );
 
@@ -158,7 +157,6 @@ export async function updateAppAction(
     scopes?: string[];
     enabled?: boolean;
     client_type?: "confidential" | "public";
-    is_first_party?: boolean;
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
@@ -194,7 +192,6 @@ export async function updateAppAction(
     if (parsed.data.enabled !== undefined) clientUpdates.enabled = parsed.data.enabled;
     if (targetClientType !== undefined) clientUpdates.client_type = targetClientType;
     if (targetTokenAuthMethod !== undefined) clientUpdates.token_endpoint_auth_method = targetTokenAuthMethod;
-    if (parsed.data.is_first_party !== undefined) clientUpdates.is_first_party = parsed.data.is_first_party;
     if (parsed.data.redirect_uris !== undefined) clientUpdates.redirect_uris = JSON.stringify(parsed.data.redirect_uris);
     if (parsed.data.scopes !== undefined) clientUpdates.scopes = JSON.stringify(parsed.data.scopes);
 
@@ -219,6 +216,14 @@ export async function deleteAppAction(appId: string): Promise<{ success: boolean
     const app = await requireUserApp(appId, sessionData.user.id);
     if (!app) {
       return { success: false, error: "Application not found or unauthorized." };
+    }
+
+    if (app.oauth?.is_first_party) {
+      return {
+        success: false,
+        error:
+          "First-party applications are managed by the backend API and cannot be deleted from the UI.",
+      };
     }
 
     await deleteApp(appId);

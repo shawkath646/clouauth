@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { jwtVerify } from "jose";
-import { getSecret } from "@/utils/jwt.server";
-import { isTokenRevoked } from "@/lib/session";
+import { isTokenRevoked, verifyOAuthToken } from "@/lib/session";
 import { handleSsoPreflight, withSsoCors } from "@/lib/sso/cors";
 import { handleError } from "@/utils/error";
 
@@ -36,9 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const { payload } = await jwtVerify(token, getSecret(), {
-        algorithms: ["HS256"],
-      });
+      const { payload } = await verifyOAuthToken(token);
 
       // Check if token was revoked
       if (payload.jti) {
@@ -54,6 +50,8 @@ export async function POST(request: NextRequest) {
           active: true,
           scope: payload.scope || "openid profile email",
           client_id: payload.client_id || payload.aud || null,
+          app_id: payload.app_id || null,
+          is_first_party: Boolean(payload.is_first_party),
           sub: payload.sub || null,
           exp: payload.exp || null,
           iat: payload.iat || null,

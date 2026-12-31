@@ -2,6 +2,7 @@ import "server-only";
 import { Timestamp } from "firebase-admin/firestore";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { db } from "@/lib/firebase";
+import { deleteFromStorage } from "@/lib/storage";
 import { generateId } from "@/utils/utils";
 import { toDate, toNullableDate } from "@/utils/date-time";
 
@@ -55,7 +56,18 @@ function mapAppDoc(id: string, d: Record<string, unknown>): DBUserApp {
 }
 
 export async function getUserApps(authorId: string): Promise<DBUserApp[]> {
-  const snap = await db.collection("user_apps").where("author_id", "==", authorId).get();
+  return listAllApps({ authorId });
+}
+
+export async function listAllApps(options?: {
+  authorId?: string;
+  firstPartyOnly?: boolean;
+}): Promise<DBUserApp[]> {
+  const query = options?.authorId
+    ? db.collection("user_apps").where("author_id", "==", options.authorId)
+    : db.collection("user_apps");
+
+  const snap = await query.get();
   const apps: DBUserApp[] = [];
 
   for (const doc of snap.docs) {
@@ -63,6 +75,9 @@ export async function getUserApps(authorId: string): Promise<DBUserApp[]> {
     const clientDoc = await db.collection("oauth_clients").doc(app.id).get();
     if (clientDoc.exists) {
       app.oauth = clientDoc.data() as DBOAuthClientConfig;
+    }
+    if (options?.firstPartyOnly && !app.oauth?.is_first_party) {
+      continue;
     }
     apps.push(app);
   }
@@ -90,6 +105,7 @@ export async function findClientByAppId(appId: string): Promise<DBOAuthClientCon
 export async function createApp(
   authorId: string,
   appData: {
+    id?: string;
     name: string;
     description?: string | null;
     icon?: string | null;
@@ -106,7 +122,7 @@ export async function createApp(
     is_first_party?: boolean;
   }
 ): Promise<{ app: DBUserApp; oauth: DBOAuthClientConfig }> {
-  const appId = generateId();
+  const appId = appData.id?.trim() || generateId();
   const now = Timestamp.now();
 
   const clientRef = db.collection("oauth_clients").doc(appId);
@@ -138,8 +154,18 @@ export async function createApp(
   };
 
   await db.runTransaction(async (t) => {
-    const existing = await t.get(clientIndexRef);
-    if (existing.exists) {
+    const [existingApp, existingClient] = await Promise.all([
+      t.get(appRef),
+      t.get(clientIndexRef),
+    ]);
+
+    if (existingApp.exists) {
+      const err = new Error(`App ID '${appId}' is already in use.`);
+      (err as { code?: string }).code = "APP_ID_EXISTS";
+      throw err;
+    }
+
+    if (existingClient.exists) {
       const err = new Error("Client ID already in use.");
       (err as { code?: string }).code = "P2002";
       throw err;
@@ -173,7 +199,7 @@ export async function updateApp(
     updated_at: now,
   });
 
-  if (clientData) {
+  if (clientData && Object.keys(clientData).length > 0) {
     batch.update(db.collection("oauth_clients").doc(appId), {
       ...clientData,
     });
@@ -187,10 +213,39 @@ export async function updateApp(
   }
 }
 
-export async function deleteApp(appId: string): Promise<void> {
-  const clientDoc = await db.collection("oauth_clients").doc(appId).get();
-  const clientId = clientDoc.data()?.client_id;
+export async function deleteApp(appId: string): Promise<{
+  deletedConsents: number;
+  deletedIcon: boolean;
+}> {
+  const [appDoc, clientDoc] = await Promise.all([
+    db.collection("user_apps").doc(appId).get(),
+    db.collection("oauth_clients").doc(appId).get(),
+  ]);
 
+  const iconUrl = appDoc.exists ? (appDoc.data()?.icon as string | null | undefined) : null;
+  const clientId = clientDoc.exists ? (clientDoc.data()?.client_id as string | undefined) : undefined;
+
+  // 1. Delete all user OAuth consents associated with this client_id (chunked <= 450 per batch)
+  let deletedConsents = 0;
+  if (clientId) {
+    const consentsSnap = await db
+      .collection("oauth_consents")
+      .where("client_id", "==", clientId)
+      .get();
+
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < consentsSnap.docs.length; i += BATCH_LIMIT) {
+      const chunk = consentsSnap.docs.slice(i, i + BATCH_LIMIT);
+      const consentBatch = db.batch();
+      for (const doc of chunk) {
+        consentBatch.delete(doc.ref);
+      }
+      await consentBatch.commit();
+      deletedConsents += chunk.length;
+    }
+  }
+
+  // 2. Delete app document, OAuth client config, and unique client_id index
   const batch = db.batch();
   batch.delete(db.collection("user_apps").doc(appId));
   batch.delete(db.collection("oauth_clients").doc(appId));
@@ -199,10 +254,23 @@ export async function deleteApp(appId: string): Promise<void> {
   }
   await batch.commit();
 
+  // 3. Delete uploaded app icon from storage if present
+  let deletedIcon = false;
+  if (iconUrl) {
+    try {
+      await deleteFromStorage(iconUrl);
+      deletedIcon = true;
+    } catch (error: unknown) {
+      console.warn(`[deleteApp] Failed to delete icon for app '${appId}':`, error);
+    }
+  }
+
   if (clientId) {
     revalidateTag(`oauth-client:${clientId}`, "default");
     revalidateTag("oauth-clients", "default");
   }
+
+  return { deletedConsents, deletedIcon };
 }
 
 export async function findOAuthClient(clientId: string): Promise<(DBOAuthClientConfig & { app?: DBUserApp }) | null> {

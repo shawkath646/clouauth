@@ -122,7 +122,6 @@ export function ApplicationForm({
           redirect_uris: uris,
           scopes: data.scopes,
           client_type: data.client_type,
-          is_first_party: false, // Default false when added from UI
         });
 
         if (!res.success || !res.app) {

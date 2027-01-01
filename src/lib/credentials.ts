@@ -5,7 +5,6 @@ import { generateId } from "@/utils/utils";
 import { toDate, toNullableDate } from "@/utils/date-time";
 import type {
   DBPasswordCredential,
-  DBPasswordHistory,
   DBRecoveryCode,
   DBTotpCredential,
   DBPasskeyCredential,
@@ -62,33 +61,6 @@ export async function resetFailedAttempts(userId: string): Promise<void> {
     failed_attempts: 0,
     locked_until: null,
   });
-}
-
-export async function addPasswordHistory(userId: string, passwordHash: string): Promise<void> {
-  const id = generateId();
-  await db.collection("users").doc(userId).collection("password_history").doc(id).set({
-    id,
-    user_id: userId,
-    password_hash: passwordHash,
-    created_on: Timestamp.now(),
-  });
-}
-
-export async function getPasswordHistory(userId: string, limit = 5): Promise<DBPasswordHistory[]> {
-  const snap = await db
-    .collection("users")
-    .doc(userId)
-    .collection("password_history")
-    .orderBy("created_on", "desc")
-    .limit(limit)
-    .get();
-
-  return snap.docs.map((d) => ({
-    id: d.id,
-    user_id: userId,
-    password_hash: d.data().password_hash,
-    created_on: toDate(d.data().created_on).toISOString(),
-  }));
 }
 
 // TOTP Credentials
@@ -151,7 +123,6 @@ export async function getUserPasskeys(userId: string): Promise<DBPasskeyCredenti
     };
   });
 }
-export const getPasskeys = getUserPasskeys;
 
 export async function findPasskeyByCredentialId(credentialId: string): Promise<{ passkey: DBPasskeyCredential; userId: string } | null> {
   const indexDoc = await db.collection("passkey_credentials").doc(credentialId).get();
@@ -270,13 +241,6 @@ export async function replaceRecoveryCodes(userId: string, codeHashes: string[])
   await batch.commit();
 }
 
-export async function markRecoveryCodeUsed(userId: string, codeId: string): Promise<void> {
-  await db.collection("users").doc(userId).collection("recovery_codes").doc(codeId).update({
-    used: true,
-    used_on: Timestamp.now(),
-  });
-}
-
 // Two-Factor Aggregate
 export async function getTwoFactorStatus(userId: string): Promise<{
   email_id?: string | null;
@@ -300,13 +264,6 @@ export async function getTwoFactorStatus(userId: string): Promise<{
 }
 export const getTwoFactor = getTwoFactorStatus;
 
-export async function updateTwoFactorSettings(userId: string, data: { email_id?: string | null; phone_id?: string | null }): Promise<void> {
-  await db.collection("users").doc(userId).update({
-    "two_factor.email_id": data.email_id ?? null,
-    "two_factor.phone_id": data.phone_id ?? null,
-  });
-}
-
 // Linked OAuth Accounts
 export async function getLinkedOAuthAccounts(userId: string): Promise<DBOAuthAccount[]> {
   const snap = await db.collection("users").doc(userId).collection("oauth_accounts").get();
@@ -321,7 +278,6 @@ export async function getLinkedOAuthAccounts(userId: string): Promise<DBOAuthAcc
     created_on: toDate(d.data().created_on),
   }));
 }
-export const getOAuthAccounts = getLinkedOAuthAccounts;
 
 export async function findLinkedOAuthAccount(provider: string, providerUserId: string): Promise<{ account: DBOAuthAccount; userId: string } | null> {
   const key = `${provider.toLowerCase().trim()}_${providerUserId}`;
@@ -395,8 +351,6 @@ export async function upsertLinkedOAuthAccount(userId: string, data: {
     created_on: now.toDate(),
   };
 }
-export const upsertOAuthAccount = upsertLinkedOAuthAccount;
-export const findOAuthAccount = findLinkedOAuthAccount;
 
 export async function updateLinkedOAuthAccountTokens(accountId: string, data: {
   access_token: string;
@@ -414,7 +368,6 @@ export async function updateLinkedOAuthAccountTokens(accountId: string, data: {
   if (data.expires_at !== undefined) updateData.expires_at = data.expires_at;
   await docRef.update(updateData);
 }
-export const updateOAuthAccountTokens = updateLinkedOAuthAccountTokens;
 
 export async function deleteLinkedOAuthAccountsByProvider(userId: string, provider: string): Promise<void> {
   const snap = await db.collection("users").doc(userId).collection("oauth_accounts").get();
@@ -430,4 +383,3 @@ export async function deleteLinkedOAuthAccountsByProvider(userId: string, provid
   }
   await batch.commit();
 }
-export const deleteOAuthAccountsByProvider = deleteLinkedOAuthAccountsByProvider;

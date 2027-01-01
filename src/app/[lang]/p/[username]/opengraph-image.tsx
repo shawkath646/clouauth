@@ -102,7 +102,6 @@ export default async function Image({ params }: { params: Promise<{ username: st
         {/* Profile row */}
         <div style={{ ...row, gap: "36px", margin: "20px 0" }}>
           {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={avatarUrl}
               alt={displayName}

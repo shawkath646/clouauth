@@ -147,7 +147,7 @@ export async function signOutAction(locale?: string) {
   try {
     await signOut();
     const cookieStore = await cookies();
-    cookieStore.delete("theme_pref");
+    cookieStore.delete("theme");
     revalidatePath("/", "layout");
   } catch (e: unknown) {
     return {

@@ -153,5 +153,3 @@ export async function getUserSecurityActivities(userId: string, limit = 20): Pro
     return [];
   }
 }
-
-export const getRecentSecurityActivities = getUserSecurityActivities;

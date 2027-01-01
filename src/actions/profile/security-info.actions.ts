@@ -35,10 +35,8 @@ import { recordSecurityActivity } from "@/lib/security-activity";
 import {
   getPasswordSchema,
   getEmailSchema,
-  getPhoneSchema,
   PasswordValues,
   EmailValues,
-  PhoneValues,
 } from "@/schema/security.schema";
 
 export async function updatePasswordAction(data: PasswordValues) {
@@ -127,26 +125,6 @@ export async function updateRecoveryEmailAction(data: EmailValues) {
     return { success: true };
   } catch (e: unknown) {
     const em = handleError(e, "Failed to execute updateRecoveryEmailAction");
-    return { success: false, error: em };
-  }
-}
-
-export async function addPhoneMethodAction(data: PhoneValues) {
-  try {
-    const sessionData = await getUserSession();
-    if (!sessionData) return { success: false, error: "Unauthorized" };
-
-    const dict = await getDictionary("schema_security", defaultLocale);
-    const phoneSchema = getPhoneSchema(dict);
-
-    const parsed = phoneSchema.safeParse(data);
-    if (!parsed.success) {
-      return { success: false, error: parsed.error.issues[0].message };
-    }
-
-    return { success: false, error: "Not implemented" };
-  } catch (e: unknown) {
-    const em = handleError(e, "Failed to execute addPhoneMethodAction");
     return { success: false, error: em };
   }
 }

@@ -1,10 +1,6 @@
 import { cn } from "@/utils/utils";
 import { Separator } from "@/components/ui/separator";
 
-export function SkeletonBox({ className }: { className?: string }) {
-  return <div className={cn("bg-muted/30 rounded-lg animate-pulse", className)} />;
-}
-
 export function ProfileHeaderSkeleton() {
   return (
     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 px-5 py-4 sm:px-6 sm:py-4 mb-6 sm:mb-8 bg-background/70 dark:bg-card/80 backdrop-blur-xl border border-primary/10 dark:border-primary/10 rounded-xl animate-pulse">

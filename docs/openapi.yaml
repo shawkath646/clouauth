@@ -8,8 +8,8 @@ info:
     and OpenID Connect Core 1.0 Identity Provider and Inter-Service Bridge.
 
     Architecture Enforcement:
-    - User UI Routes: Localized under `/{lang}/...` (`/{lang}/authorize`, `/{lang}/consent`, etc.)
-    - Machine API Routes: Headless under `/api/oauth/...` and `/api/inter-services/...`
+    - User UI Routes: Localized under `/{lang}/...` (`/{lang}/signin`, `/{lang}/consent`, etc.)
+    - Machine API Routes: Headless under `/api/authorize`, `/api/oauth/...`, and `/api/inter-services/...`
   contact:
     name: Shawkat Hossain Maruf
     url: https://shawkath646.dev
@@ -205,20 +205,13 @@ paths:
                     items:
                       type: string
 
-  /{lang}/authorize:
+  /api/authorize:
     get:
-      summary: OAuth 2.0 / OIDC Authorization Endpoint (Human UI)
+      summary: OAuth 2.0 / OIDC Authorization Endpoint
       operationId: authorizeEndpoint
       tags:
-        - Human UI (Localized)
+        - OIDC & OAuth 2.0
       parameters:
-        - name: lang
-          in: path
-          required: true
-          description: Supported UI locale
-          schema:
-            type: string
-            enum: [en, bn, ko, es, zh, ar]
         - name: client_id
           in: query
           required: true
@@ -245,18 +238,18 @@ paths:
             default: openid profile email
         - name: state
           in: query
-          required: true
+          required: false
           schema:
             type: string
         - name: code_challenge
           in: query
-          required: true
-          description: Base64URL-encoded SHA-256 digest of `code_verifier` (RFC 7636).
+          required: false
+          description: Base64URL-encoded SHA-256 digest of `code_verifier` (required for public clients and when `pkce_required` is enabled).
           schema:
             type: string
         - name: code_challenge_method
           in: query
-          required: true
+          required: false
           schema:
             type: string
             enum: [S256]
@@ -265,13 +258,20 @@ paths:
           required: false
           schema:
             type: string
+        - name: lang
+          in: query
+          required: false
+          description: Preferred UI locale
+          schema:
+            type: string
+            enum: [en, bn, ko, es, zh, ar]
       responses:
         "302":
           description: >
-            Redirects unauthenticated user to `/{lang}/signin`, authenticated user to
-            `/{lang}/consent`, or directly to callback URI with `code`, `state`, and `iss`.
-        "400":
-          description: Invalid client_id, missing parameters, or PKCE misconfiguration
+            Redirects unauthenticated user to `/{lang}/signin?auth_request=...`,
+            authenticated user to `/{lang}/consent?auth_request=...`, or directly
+            to `redirect_uri` with `code`, `state`, and `iss` for first-party apps
+            or existing consents.
 
   /{lang}/consent:
     get:
@@ -286,44 +286,17 @@ paths:
           schema:
             type: string
             enum: [en, bn, ko, es, zh, ar]
-        - name: client_id
+        - name: auth_request
           in: query
           required: true
-          schema:
-            type: string
-        - name: redirect_uri
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: response_type
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: code_challenge
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: code_challenge_method
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: scope
-          in: query
-          required: false
+          description: Signed JWT authorization request token minted by `/api/authorize`.
           schema:
             type: string
       responses:
         "200":
           description: Renders interactive consent interface
+        "302":
+          description: Redirects to `/{lang}/signin` if unauthenticated, or auto-grants for first-party apps
 
   /api/oauth/token:
     post:
@@ -716,6 +689,279 @@ paths:
           description: Email queued
         "403":
           description: Caller lacks `internal_service` privileges
+    patch:
+      summary: Batch Update Email Queue Completion Status (Internal Service Only)
+      operationId: patchEmailQueue
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                ids:
+                  type: array
+                  items:
+                    type: string
+                is_complete:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Batch status updated
+        "403":
+          description: Caller lacks `internal_service` privileges
+    delete:
+      summary: Purge Completed or Specific Email Queue Items (Internal Service Only)
+      operationId: deleteEmailQueue
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [completed]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Email queue items purged
+        "403":
+          description: Caller lacks `internal_service` privileges
+
+  /api/inter-services/v1/apps:
+    get:
+      summary: List Registered Applications (Internal Service Only)
+      operationId: listInternalApps
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: author_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: first_party
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Serialized list of applications
+        "403":
+          description: Caller lacks `internal_service` privileges
+    post:
+      summary: Provision an Application & OAuth Client (Internal Service Only)
+      operationId: createInternalApp
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - app_id
+                - author_id
+                - name
+              properties:
+                app_id:
+                  type: string
+                author_id:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                website:
+                  type: string
+                  nullable: true
+                icon:
+                  type: string
+                  nullable: true
+                redirect_uris:
+                  type: array
+                  items:
+                    type: string
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                client_type:
+                  type: string
+                  enum: [confidential, public]
+                  default: confidential
+                is_first_party:
+                  type: boolean
+                  default: true
+                pkce_required:
+                  type: boolean
+                  default: true
+      responses:
+        "201":
+          description: Application created with one-time client credentials
+        "400":
+          description: Invalid payload
+        "409":
+          description: App ID or Client ID already exists
+
+  /api/inter-services/v1/apps/{appId}:
+    get:
+      summary: Get Registered Application by ID (Internal Service Only)
+      operationId: getInternalApp
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Application metadata and OAuth client config
+        "404":
+          description: Application not found
+    patch:
+      summary: Update Registered Application (Internal Service Only)
+      operationId: updateInternalApp
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                website:
+                  type: string
+                  nullable: true
+                icon:
+                  type: string
+                  nullable: true
+                redirect_uris:
+                  type: array
+                  items:
+                    type: string
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                enabled:
+                  type: boolean
+                client_type:
+                  type: string
+                  enum: [confidential, public]
+                is_first_party:
+                  type: boolean
+                pkce_required:
+                  type: boolean
+      responses:
+        "200":
+          description: Application updated
+        "404":
+          description: Application not found
+    delete:
+      summary: Delete Registered Application (Internal Service Only)
+      operationId: deleteInternalApp
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Application, OAuth client, consents, and icon deleted
+        "404":
+          description: Application not found
+
+  /api/inter-services/v1/apps/{appId}/rotate-secret:
+    post:
+      summary: Rotate Confidential Client Secret (Internal Service Only)
+      operationId: rotateInternalAppSecret
+      tags:
+        - Inter-Services Bridge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: New client secret generated and stored hashed
+        "400":
+          description: Public clients do not use client secrets
+        "404":
+          description: Application not found
+
+  /api/inter-services/v1/docs:
+    get:
+      summary: Machine-Readable Inter-Services Bridge Documentation
+      operationId: getInterServicesDocs
+      tags:
+        - Inter-Services Bridge
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [markdown, json]
+      responses:
+        "200":
+          description: Markdown or JSON integration guide
 
   /api/auth/v1/cleanup-sessions:
     get:

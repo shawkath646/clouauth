@@ -29,7 +29,7 @@ clou-auth/
 └── src/                          # Application source code
     ├── actions/                  # Server Actions (Mutations & Data Access)
     │   ├── auth/                 # Authentication, passkeys, 2FA, sudo step-up
-    │   ├── oauth/                # Social OAuth handlers (Google, GitHub, Microsoft)
+    │   ├── oauth/                # OAuth consent & provider handlers (Google, GitHub, Microsoft, LinkedIn, Drives)
     │   └── profile/              # Account settings, user apps, avatar uploads
     │
     ├── app/                      # Next.js App Router (Routes & Route Handlers)
@@ -45,9 +45,10 @@ clou-auth/
     │   │   └── page.tsx          # Localized landing page with streaming Hero & CTA
     │   ├── .well-known/          # OpenID Connect standard discovery
     │   ├── api/                  # Headless REST APIs & OAuth Server
-    │   │   ├── auth/v1/          # Session cleanup and profile helpers
-    │   │   ├── inter-services/v1/# Ecosystem service bridge (user-session, drives)
-    │   │   └── oauth/            # OIDC endpoints (token, userinfo, jwks, revoke, introspect)
+    │   │   ├── authorize/        # OAuth 2.0 / OIDC authorization entry point
+    │   │   ├── auth/v1/          # Session cleanup, session check, and profile helpers
+    │   │   ├── inter-services/v1/# Ecosystem bridge (user-session, connected-drives, email-queue, apps, docs)
+    │   │   └── oauth/            # OIDC endpoints (token, userinfo, jwks, jwks.json, revoke, introspect, callback)
     │   ├── opengraph-image.png   # Edge-rendered Open Graph visual card
     │   ├── robots.ts             # Robots.txt metadata generator
     │   ├── sitemap.ts            # Sitemap.xml multi-locale generator
@@ -79,12 +80,16 @@ clou-auth/
     ├── schema/                   # Zod validation schemas shared across boundaries
     ├── types/                    # TypeScript interfaces, database entities, and i18n types
     └── utils/                    # Utility functions partitioned by client/server boundary
-        ├── utils.ts              # General polymorphic utilities (cn, clsx)
-        ├── utils.server.ts       # Server-only utilities
-        ├── utils.client.ts       # Client-only DOM & browser utilities
+        ├── utils.ts              # General utilities (cn, generateId)
+        ├── cookie.server.ts      # Secure cross-subdomain cookie option builder
+        ├── date-time.ts          # Firestore timestamp normalization & localized formatting
         ├── env.server.ts         # Server-side environment variable getter
+        ├── error.ts              # Centralized error handler with Next.js signal passthrough
+        ├── image.client.ts       # Browser canvas image cropping helper
+        ├── image.server.ts       # Server-side image magic-byte validation
+        ├── jwt.server.ts         # Shared HMAC JWT secret helper
         ├── seo.ts                # Canonical & multi-locale hreflang generator
-        └── error.ts              # Centralized error handler with Next.js signal passthrough
+        └── url.ts                # Safe return_to URL sanitizer
 ```
 
 ---

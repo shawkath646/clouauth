@@ -96,12 +96,6 @@ export async function getAppById(appId: string): Promise<DBUserApp | null> {
   return app;
 }
 
-export async function findClientByAppId(appId: string): Promise<DBOAuthClientConfig | null> {
-  const doc = await db.collection("oauth_clients").doc(appId).get();
-  if (!doc.exists) return null;
-  return doc.data() as DBOAuthClientConfig;
-}
-
 export async function createApp(
   authorId: string,
   appData: {
@@ -309,8 +303,6 @@ export async function findOAuthClient(clientId: string): Promise<(DBOAuthClientC
   return { ...clientConfig, app };
 }
 
-export const findClientByClientId = findOAuthClient;
-
 export async function getOAuthConsent(userId: string, clientId: string): Promise<DBOAuthConsent | null> {
   const docId = `${userId}_${clientId}`;
   const doc = await db.collection("oauth_consents").doc(docId).get();
@@ -326,7 +318,6 @@ export async function getOAuthConsent(userId: string, clientId: string): Promise
     revoked_at: toNullableDate(d.revoked_at),
   };
 }
-export const getConsent = getOAuthConsent;
 
 export async function upsertOAuthConsent(userId: string, clientId: string, scopes: string): Promise<DBOAuthConsent> {
   const docId = `${userId}_${clientId}`;
@@ -362,7 +353,6 @@ export async function upsertOAuthConsent(userId: string, clientId: string, scope
     revoked_at: null,
   };
 }
-export const upsertConsent = upsertOAuthConsent;
 
 export async function revokeOAuthConsent(userId: string, clientId: string): Promise<void> {
   const docId = `${userId}_${clientId}`;
@@ -371,7 +361,6 @@ export async function revokeOAuthConsent(userId: string, clientId: string): Prom
     updated_at: Timestamp.now(),
   });
 }
-export const revokeConsent = revokeOAuthConsent;
 
 export async function getUserOAuthConsents(userId: string): Promise<DBOAuthConsent[]> {
   const snap = await db.collection("oauth_consents").where("user_id", "==", userId).get();
@@ -394,4 +383,3 @@ export async function getUserOAuthConsents(userId: string): Promise<DBOAuthConse
 
   return consents;
 }
-export const getUserConsents = getUserOAuthConsents;

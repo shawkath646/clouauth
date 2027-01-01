@@ -3,6 +3,7 @@ import { GoogleOAuthProvider } from "./providers/google.provider";
 import { GithubOAuthProvider } from "./providers/github.provider";
 import { MicrosoftOAuthProvider } from "./providers/microsoft.provider";
 import { DropboxOAuthProvider } from "./providers/dropbox.provider";
+import { LinkedinOAuthProvider } from "./providers/linkedin.provider";
 
 export class OAuthProviderFactory {
   static getProvider(providerName: string): IOAuthProvider {
@@ -17,6 +18,8 @@ export class OAuthProviderFactory {
         return new MicrosoftOAuthProvider(false);
       case "onedrive":
         return new MicrosoftOAuthProvider(true);
+      case "linkedin":
+        return new LinkedinOAuthProvider();
       case "dropbox":
         return new DropboxOAuthProvider();
       default:

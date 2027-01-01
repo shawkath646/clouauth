@@ -328,10 +328,6 @@ async function redirectToProvider(
 export async function initializeOAuthProvider(provider: string) {
   try {
     await requireUserSession();
-    const normalized = provider.toLowerCase();
-    if (normalized === "linkedin" || normalized === "dropbox") {
-      redirect(`/profile/connected?error=${encodeURIComponent("This provider is currently not configured.")}` as Route);
-    }
     return await redirectToProvider(provider, "/profile/connected");
   } catch (e: unknown) {
     if (

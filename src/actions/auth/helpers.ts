@@ -34,13 +34,6 @@ export const verificationMethodMap: Record<string, VerificationMethod> = {
   email: { id: "email", type: "code", name: "Email Code" },
 };
 
-export const USER_WITH_AUTH_INCLUDE = {
-  account_status: true,
-  preferences: true,
-  emails: true,
-  two_factor: true,
-} as const;
-
 export function isUniqueConstraintError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -143,13 +136,6 @@ export async function markTempSessionVerified(
     ...(clearCodeHash ? { code_hash: null } : {}),
   });
 }
-
-export const oauthAccountKey = (profile: ExternalAuthProfile) => ({
-  provider_provider_user_id: {
-    provider: profile.provider.toLowerCase(),
-    provider_user_id: profile.providerUserId,
-  },
-});
 
 export async function getOAuthAccountOwnerId(
   profile: ExternalAuthProfile

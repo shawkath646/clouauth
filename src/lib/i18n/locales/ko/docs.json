@@ -9,9 +9,7 @@
     "name": "이름",
     "type": "유형",
     "required": "필수",
-    "description": "설명",
-    "requiredBadge": "필수",
-    "optionalBadge": "선택"
+    "description": "설명"
   },
   "endpoints": {
     "oidc": {
@@ -100,8 +98,6 @@
       "response": "Raw Markdown document (Content-Type: text/markdown; charset=utf-8)."
     }
   },
-  "oidcCategory": "OAuth / OIDC",
-  "bridgeCategory": "서비스 간 브리지",
   "example": "요청 예시",
   "meta": {
     "title": "API 문서 및 OIDC 디스커버리",

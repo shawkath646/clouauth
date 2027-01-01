@@ -798,7 +798,6 @@ export async function cleanupExpiredSessions(): Promise<{ userSessions: number; 
     revokedTokens: tokenSnap.size,
   };
 }
-export const cleanupAllExpiredSessions = cleanupExpiredSessions;
 
 // OAuth JWT Sessions
 type OAuthTokenType = "access_token" | "refresh_token" | "client_credentials";

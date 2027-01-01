@@ -111,7 +111,7 @@ export async function deleteAccount(input: DeleteAccountInput = {}) {
     const cookieStore = await cookies();
     cookieStore.delete(COOKIE_SESSION_TOKEN_NAME);
     cookieStore.delete(COOKIE_REFRESH_TOKEN_NAME);
-    cookieStore.delete("theme_pref");
+    cookieStore.delete("theme");
 
     return { success: true };
   } catch (e: unknown) {

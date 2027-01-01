@@ -3,8 +3,6 @@
   "descriptionPart1": "Official API reference and OIDC discovery documentation for",
   "descriptionPart2": "identity provider.",
   "quickLinks": "Quick Links",
-  "oidcCategory": "OAuth 2.0 & OpenID Connect",
-  "bridgeCategory": "Internal App Bridge & Microservices",
   "parameters": "Parameters",
   "response": "Response",
   "example": "Example Request",
@@ -12,9 +10,7 @@
     "name": "Name",
     "type": "Type",
     "required": "Required",
-    "description": "Description",
-    "requiredBadge": "Required",
-    "optionalBadge": "Optional"
+    "description": "Description"
   },
   "endpoints": {
     "oidc": {

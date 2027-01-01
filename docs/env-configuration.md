@@ -17,6 +17,7 @@ Configuration is loaded from `.env.local` or your hosting provider's secret mana
 | `JWT_SECRET` | **Yes** | `[32+ byte high-entropy secret]` | Master HMAC secret for session verification and token signing. |
 | `ENCRYPTION_KEY` | **Yes** | `[32+ byte random hex secret]` | Symmetric key used to encrypt TOTP secrets and sensitive tokens. |
 | `INTERNAL_SERVICE_SECRET` | No | `[32+ byte random secret]` | Dedicated secret for machine-to-machine internal ecosystem calls (`/api/inter-services/v1/*`). |
+| `INTERNAL_ALLOWED_ORIGINS` | No | `https://app.example.com` | Comma-separated list of additional origins allowed by inter-service CORS checks. |
 | `CRON_SECRET` | No | `[32+ byte random secret]` | Bearer secret for authenticating `/api/auth/v1/cleanup-sessions`. |
 | `COOKIE_DOMAIN` | No | `.clouburstlab.com` | Scope session cookies across parent and subdomains for unified ecosystem SSO. |
 | `FIREBASE_PROJECT_ID` | **Yes** | `clou-auth-prod` | Firebase / Google Cloud project identifier. |
@@ -32,11 +33,15 @@ Configuration is loaded from `.env.local` or your hosting provider's secret mana
 | `FIREBASE_STORAGE_BUCKET` | **Yes** | `clou-auth-prod.firebasestorage.app` | Cloud Storage bucket name for custom user avatars and developer icons. |
 | `GOOGLE_CLIENT_ID` | No | `79438...apps.googleusercontent.com` | Google OAuth 2.0 & Google One Tap Client ID. |
 | `GOOGLE_CLIENT_SECRET` | No | `GOCSPX-...` | Google OAuth 2.0 Client Secret. |
+| `GOOGLE_DRIVE_REDIRECT_URI` | No | `https://auth.clouburstlab.com/api/oauth/callback/google` | Optional custom redirect URI override for Google Drive OAuth connections. |
 | `GITHUB_CLIENT_ID` | No | `Ov23li...` | GitHub OAuth App Client ID. |
 | `GITHUB_CLIENT_SECRET` | No | `2528a...` | GitHub OAuth App Client Secret. |
 | `MICROSOFT_TENANT_ID` | No | `common` or `[UUID]` | Microsoft Entra ID Directory / Tenant ID. |
 | `MICROSOFT_CLIENT_ID` | No | `[Application UUID]` | Microsoft Entra ID Application (client) ID. |
 | `MICROSOFT_CLIENT_SECRET` | No | `[Secret Value]` | Microsoft Entra ID client secret value. |
+| `ONEDRIVE_REDIRECT_URI` | No | `https://auth.clouburstlab.com/api/oauth/callback/microsoft` | Optional custom redirect URI override for OneDrive OAuth connections. |
+| `LINKEDIN_CLIENT_ID` | No | `[Client ID]` | LinkedIn OAuth 2.0 / OIDC Client ID. |
+| `LINKEDIN_CLIENT_SECRET` | No | `[Client Secret]` | LinkedIn OAuth 2.0 / OIDC Client Secret. |
 | `DROPBOX_CLIENT_ID` | No | `[App Key]` | Dropbox developer application key for connected cloud storage. |
 | `DROPBOX_CLIENT_SECRET` | No | `[App Secret]` | Dropbox developer application secret. |
 | `RECAPTCHA_SITE_KEY` | No | `6LerD9AtAAAA...` | Google reCAPTCHA v3 client site key. |

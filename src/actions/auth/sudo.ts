@@ -3,7 +3,6 @@ import "server-only";
 import {
   getUserSession,
   createTempSession,
-  updateSession,
 } from "@/lib/session";
 import { redirect } from "next/navigation";
 import type { Route } from "next";
@@ -40,18 +39,6 @@ export async function createSudoTempSession(
   });
 
   return tempSession.id;
-}
-
-/**
- * Updates the active UserSession's last_authenticated_on timestamp,
- * granting a fresh Sudo window.
- */
-export async function markSessionSudoAuthenticated(
-  sessionId: string
-): Promise<void> {
-  await updateSession(sessionId, {
-    last_authenticated_on: new Date(),
-  });
 }
 
 /**

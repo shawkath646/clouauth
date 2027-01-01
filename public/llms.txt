@@ -1,6 +1,6 @@
 # ClouAuth (clouburstlab auth)
 
-> Centralized Identity Provider (IdP), OIDC 2.0 / OAuth 2.0 Server, and Internal App Bridge Ecosystem.
+> Centralized Identity Provider (IdP), OIDC 1.0 / OAuth 2.0 Server, and Internal Inter-Service Bridge Ecosystem.
 
 ClouAuth is a production-grade, developer-first Identity Provider and access management platform developed by Shawkat Hossain Maruf (https://shawkath646.dev) for **clouburstlab**. It provides unified user identity, Passkey/WebAuthn passwordless authentication, multi-factor authentication, OAuth 2.0 application management, and internal service bridge communication across all `*.clouburstlab.com` subdomains.
 
@@ -9,9 +9,9 @@ ClouAuth is a production-grade, developer-first Identity Provider and access man
 ## 1. Domain Boundary & Session Architecture
 
 - **Domain Scope:** `.clouburstlab.com` (or `localhost` in local development).
-- **Session Cookie:** `session_token`. Issued with `Domain=.clouburstlab.com`, `HttpOnly`, `Secure`, and `SameSite=Lax`.
+- **Session Cookie:** `session_token` (with rotating `refresh_token`). Issued with `Domain=.clouburstlab.com`, `HttpOnly`, `Secure`, and `SameSite=Lax`.
 - **Browser-to-IdP Communication:** Web apps under subdomains (e.g. `https://drive.clouburstlab.com`, `https://app.clouburstlab.com`) send the user session cookie automatically when invoking IdP endpoints with `credentials: "include"`.
-- **Machine-to-Machine Communication:** Internal backend services communicate server-to-server using OAuth2 Client Credentials (`grant_type=client_credentials`) or internal cluster service tokens.
+- **Machine-to-Machine Communication:** Internal backend services communicate server-to-server using OAuth 2.0 Client Credentials (`grant_type=client_credentials`) or internal cluster service tokens (`INTERNAL_SERVICE_SECRET` / `JWT_SECRET` with `type: "internal_service"`).
 
 ---
 
@@ -25,58 +25,64 @@ The platform provides standard OIDC and OAuth 2.0 compliant endpoints with unive
 - **CORS:** `Access-Control-Allow-Origin: *`
 
 ### Authorization Endpoint
-- **Endpoint:** `GET /signin`
-- **Description:** Initiates the interactive OAuth 2.0 Authorization Code flow. Prompts user authentication and application consent.
+- **Endpoint:** `GET /api/authorize`
+- **Description:** Validates the OAuth 2.0 / OIDC request, mints a signed `auth_request` JWT, and routes the user to `/{lang}/signin` (if unauthenticated), `/{lang}/consent?auth_request=...` (for third-party consent), or directly back to `redirect_uri` with `code`, `state`, and `iss` (for first-party apps or pre-existing consent).
 - **Parameters:**
   - `client_id` *(string, required)*: Registered developer application Client ID (`cbl_...`).
-  - `redirect_uri` *(string, required)*: Authorized callback URL registered for the client.
+  - `redirect_uri` *(string, required)*: Exact-match callback URL registered for the client.
   - `response_type` *(string, required)*: Must be `code`.
-  - `scope` *(string, optional)*: Space-delimited scopes, e.g. `openid profile email`.
-  - `state` *(string, required)*: Opaque CSRF protection string.
-  - `code_challenge` *(string, required)*: Base64URL-encoded SHA-256 PKCE code challenge.
-  - `code_challenge_method` *(string, required)*: Must be `S256`.
+  - `scope` *(string, optional, default: `openid profile email`)*: Space-delimited scopes (`openid`, `profile`, `email`, `phone`, `offline_access`).
+  - `state` *(string, optional/recommended)*: Opaque CSRF protection string.
+  - `code_challenge` *(string, required when PKCE is enforced / public clients)*: Base64URL-encoded SHA-256 PKCE code challenge.
+  - `code_challenge_method` *(string, required with `code_challenge`)*: Must be `S256`.
+  - `nonce` *(string, optional)*: OIDC replay protection nonce bound to `id_token`.
+  - `lang` *(string, optional)*: Preferred UI locale (`en`, `bn`, `ko`, `es`, `ar`, `zh`).
 
 ### Token Endpoint
-- **Endpoint:** `POST /api/sso/v1/token`
+- **Endpoint:** `POST /api/oauth/token`
 - **Content-Type:** `application/x-www-form-urlencoded` or `application/json`
 - **Supported Grant Types:**
-  1. `grant_type=authorization_code`: Exchanges single-use authorization code for `access_token`, `refresh_token`, and OIDC `id_token` (signed with RS256). Requires `code`, `redirect_uri`, `client_id`, `client_secret` (if confidential), and `code_verifier`.
-  2. `grant_type=refresh_token`: Rotates and issues a new access token using an unrevoked `refresh_token`. Enforces single-use JTI rotation to detect replay attacks.
-  3. `grant_type=client_credentials`: Issues machine-to-machine service access tokens for internal backend applications using `client_id` and `client_secret`.
+  1. `grant_type=authorization_code`: Exchanges single-use authorization code for `access_token`, `refresh_token` (when `offline_access` is granted), and OIDC `id_token` (signed with RS256). Requires `code`, `redirect_uri`, `client_id`, `client_secret` (if confidential), and `code_verifier` (if PKCE was used).
+  2. `grant_type=refresh_token`: Rotates and issues a new token pair using an unrevoked `refresh_token`. Enforces single-use JTI rotation to detect replay attacks.
+  3. `grant_type=client_credentials`: Issues machine-to-machine service access tokens for confidential applications using `client_id` and `client_secret`.
 
 ### UserInfo Endpoint
-- **Endpoint:** `GET /api/sso/v1/userinfo` or `POST /api/sso/v1/userinfo`
+- **Endpoint:** `GET /api/oauth/userinfo` or `POST /api/oauth/userinfo`
 - **Headers:** `Authorization: Bearer <access_token>`
 - **Description:** Returns OIDC user claims (`sub`, `name`, `given_name`, `family_name`, `preferred_username`, `picture`, `email`, `email_verified`) according to granted scopes.
 
+### Token Introspection
+- **Endpoint:** `POST /api/oauth/introspect`
+- **Description:** RFC 7662 compliant token introspection returning `{ active, scope, client_id, sub, exp, iat, iss, token_type }`.
+
 ### JWKS (JSON Web Key Set)
-- **Endpoint:** `GET /api/sso/v1/jwks.json`
-- **Description:** Returns the set of active RSA public keys (`RS256`) used to verify signatures on ID tokens. Backed by self-healing key lifecycle management.
+- **Endpoint:** `GET /api/oauth/jwks` (alias: `GET /api/oauth/jwks.json`)
+- **Description:** Returns active RSA public keys (`RS256`) used to verify signatures on ID and access tokens.
 
 ### Token Revocation
-- **Endpoint:** `POST /api/sso/v1/revoke`
+- **Endpoint:** `POST /api/oauth/revoke`
 - **Description:** RFC 7009 compliant token revocation for access and refresh tokens.
 
 ---
 
 ## 3. Internal Inter-Service Bridge APIs (`/api/inter-services/v1/*`)
 
-Internal endpoints dedicated to bridge communication between clouburstlab services and client apps. Requests require an `Authorization: Bearer <APP_TOKEN>` header.
+Internal endpoints dedicated to bridge communication between clouburstlab services and client apps. All requests require `Authorization: Bearer <APP_TOKEN>`.
 
 ### 3.1 User Session Verification
-- **Endpoint:** `GET /api/inter-services/v1/user-session` (alias: `/api/services/v1/user-session`)
+- **Endpoint:** `GET /api/inter-services/v1/user-session` (also accepts `POST`)
 - **Headers:**
   - `Authorization: Bearer <APP_TOKEN>` *(required)*
-  - `Cookie: session_token=...` *(forwarded automatically from *.clouburstlab.com via `credentials: "include"`)*
-  - `x-user-id: <USER_ID>` *(optional M2M fallback for backend callers)*
+  - `Cookie: session_token=...` *(forwarded automatically from `*.clouburstlab.com` via `credentials: "include"`)*
+  - `x-user-id: <USER_ID>` *(optional M2M fallback; restricted to `isInternalService: true` tokens)*
 - **Query Parameters:**
-  - `scope` *(string, optional, default: `id,firstname,lastname,email`)*: Comma-separated field projection (`id`, `username`, `firstname`, `lastname`, `email`, `email_verified`, `avatar`, `bio`, `pronouns`, `date_of_birth`, `created_on`, `preferences`, `addresses`, `phone`).
+  - `scope` *(string, optional, default: `id,firstname,lastname,email`)*: Comma- or space-separated field projection (`id`, `username`, `firstname`, `lastname`, `email`, `avatar`, `bio`, `pronouns`, `date_of_birth`, `created_on`, `updated_on`, `preferences`, `addresses`, `phones`, `profile`).
 - **Response Format:**
   ```json
   {
     "authenticated": true,
     "user": {
-      "id": "cuid...",
+      "id": "cm0a1b2c3d4e5f6g7h8i9j0k",
       "username": "shawkath",
       "first_name": "Shawkath",
       "last_name": "Ali",
@@ -89,56 +95,48 @@ Internal endpoints dedicated to bridge communication between clouburstlab servic
   ```
 
 ### 3.2 Connected Cloud Drives & Decrypted Credentials
-- **Endpoint:** `GET /api/inter-services/v1/connected-drives` (alias: `/api/services/v1/connected-drives`)
+- **Endpoint:** `GET /api/inter-services/v1/connected-drives` (also accepts `POST`)
 - **Headers:**
   - `Authorization: Bearer <APP_TOKEN>` *(required)*
-  - `Cookie: session_token=...` *(or `x-user-id`)*
+  - `Cookie: session_token=...` *(or `x-user-id` for internal services)*
 - **Query Parameters:**
   - `provider`: Filter by provider (`google_drive`, `onedrive`, `dropbox`).
-  - `refresh`: Set to `true` to force a live token refresh with Google/Microsoft/Dropbox if expired.
-- **Description:** Returns decrypted credentials (`access_token`, `refresh_token`, `expires_at`, `expires_in`, `is_expired`) so client apps can directly access cloud storage APIs.
-- **Response Format:**
-  ```json
-  {
-    "success": true,
-    "user_id": "cuid...",
-    "count": 1,
-    "drives": [
-      {
-        "id": "acc_123",
-        "provider": "google_drive",
-        "provider_user_id": "108394...",
-        "access_token": "ya29...",
-        "refresh_token": "1//04...",
-        "expires_at": 1727400000,
-        "expires_in": 3540,
-        "is_expired": false,
-        "created_on": "2026-09-27T02:00:00.000Z"
-      }
-    ]
-  }
-  ```
+  - `refresh`: Set to `true` to force a live token refresh with Google/Microsoft/Dropbox.
+- **Description:** Returns decrypted credentials (`access_token`, `refresh_token`, `expires_at`, `expires_in`, `is_expired`) so ecosystem apps can directly access cloud storage APIs.
 
-### 3.3 AI & Machine Documentation
-- **Endpoint:** `GET /api/inter-services/v1/docs` (alias: `/api/services/v1/docs`)
-- **Headers:** `Accept: text/markdown` or `Accept: application/json`
-- **Description:** Returns the complete, AI-friendly markdown integration guide for agents to consume directly.
+### 3.3 Asynchronous Email Queue (Internal Services Only)
+- **Endpoint:** `GET, POST, PATCH, DELETE /api/inter-services/v1/email-queue`
+- **Authorization:** Requires `isInternalService: true`.
+- **Description:** Pull pending emails (`GET`), enqueue/acknowledge/retry/dispatch emails (`POST`), batch update completion status (`PATCH`), or purge completed items (`DELETE`).
+
+### 3.4 Internal Application Provisioning (Internal Services Only)
+- **Endpoints:**
+  - `GET, POST /api/inter-services/v1/apps` — List or provision first-party/internal OAuth applications.
+  - `GET, PATCH, DELETE /api/inter-services/v1/apps/{appId}` — Inspect, update, or delete an application and its OAuth client.
+  - `POST /api/inter-services/v1/apps/{appId}/rotate-secret` — Rotate the Argon2id-hashed client secret for a confidential app.
+- **Authorization:** Requires `isInternalService: true`.
+
+### 3.5 AI & Machine Documentation
+- **Endpoint:** `GET /api/inter-services/v1/docs`
+- **Headers:** `Accept: text/markdown` or `Accept: application/json` (or `?format=json`)
+- **Description:** Returns the machine-readable markdown integration guide for agents.
 
 ---
 
 ## 4. Security & Cryptographic Controls
 
 - **Passkeys / WebAuthn:** FIDO2 passwordless sign-in and step-up verification via `@simplewebauthn`.
-- **Two-Factor Authentication (2FA):** Time-based One-Time Password (TOTP) via RFC 6238, Email codes, and cryptographically hashed backup codes.
-- **Sudo Mode / Step-up Authentication:** Revalidates session credentials via temporary challenge sessions before high-risk actions (account deletion, data export, passkey revocation).
-- **Token Protection:** Cloud drive access and refresh tokens are stored using authenticated AES-256-GCM symmetric encryption.
-- **PKCE Strict Enforcement:** All public OAuth clients must present `code_challenge` with `code_challenge_method=S256`.
+- **Two-Factor Authentication (2FA):** TOTP (RFC 6238 via `otplib`) and Email OTP verification codes with lockout protection.
+- **Password & Secret Hashing:** Argon2id via `@node-rs/argon2`.
+- **Sudo Mode / Step-up Authentication:** Revalidates active sessions via temporary challenge sessions (15-minute grace window) before high-risk actions (password update, 2FA removal, OAuth secret rotation, account disable/deletion).
+- **Token Protection:** Cloud drive access/refresh tokens and TOTP/signing keys are encrypted at rest with AES-256-GCM.
+- **PKCE Enforcement:** Public OAuth clients and clients with `pkce_required` must present `code_challenge` with `code_challenge_method=S256`.
 
 ---
 
 ## 5. Developer & AI Agent Quickstart (TypeScript)
 
-\`\`\`typescript
+```typescript
 // Bridge client implementation for applications running on *.clouburstlab.com
 export class ClouAuthClient {
   constructor(
@@ -148,7 +146,7 @@ export class ClouAuthClient {
   ) {}
 
   async getAppToken(): Promise<string> {
-    const res = await fetch(\`\${this.baseUrl}/api/sso/v1/token\`, {
+    const res = await fetch(`${this.baseUrl}/api/oauth/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -163,29 +161,29 @@ export class ClouAuthClient {
 
   async verifyUserSession(cookieHeader?: string) {
     const token = await this.getAppToken();
-    const headers: Record<string, string> = { Authorization: \`Bearer \${token}\` };
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (cookieHeader) headers["Cookie"] = cookieHeader;
-    const res = await fetch(\`\${this.baseUrl}/api/inter-services/v1/user-session\`, { headers });
+    const res = await fetch(`${this.baseUrl}/api/inter-services/v1/user-session`, { headers });
     return res.json();
   }
 
   async getDrives(cookieHeader?: string, provider?: "google_drive" | "onedrive" | "dropbox") {
     const token = await this.getAppToken();
-    const headers: Record<string, string> = { Authorization: \`Bearer \${token}\` };
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (cookieHeader) headers["Cookie"] = cookieHeader;
-    const url = new URL(\`\${this.baseUrl}/api/inter-services/v1/connected-drives\`);
+    const url = new URL(`${this.baseUrl}/api/inter-services/v1/connected-drives`);
     if (provider) url.searchParams.set("provider", provider);
     const res = await fetch(url.toString(), { headers });
     return res.json();
   }
 }
-\`\`\`
+```
 
 ---
 
 ## 6. AI Agent Guidelines
 
 1. **Verify Session First:** When building or debugging an internal service under `*.clouburstlab.com`, verify the incoming session via `/api/inter-services/v1/user-session`.
-2. **Accessing User Drives:** When an app needs access to a user's cloud storage files, request tokens from `/api/inter-services/v1/connected-drives` rather than prompting the user for secondary OAuth logins.
+2. **Accessing User Drives:** Request tokens from `/api/inter-services/v1/connected-drives` rather than prompting the user for secondary OAuth logins.
 3. **Respect Sudo Sessions:** Sudo sessions require an active temporary revalidation session. Do not bypass sudo prompts.
-4. **Follow RFC Standards:** Respect RFC 6749 (OAuth 2.0), RFC 7636 (PKCE), RFC 7009 (Revocation), and OpenID Connect Core 1.0.
+4. **Follow RFC Standards:** Respect RFC 6749 (OAuth 2.0), RFC 7636 (PKCE), RFC 7009 (Revocation), RFC 7662 (Introspection), RFC 9207 (`iss` validation), and OpenID Connect Core 1.0.

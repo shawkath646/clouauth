@@ -9,9 +9,7 @@
     "name": "名称",
     "type": "类型",
     "required": "必填",
-    "description": "描述",
-    "requiredBadge": "必填",
-    "optionalBadge": "可选"
+    "description": "描述"
   },
   "endpoints": {
     "oidc": {
@@ -100,8 +98,6 @@
       "response": "Raw Markdown document (Content-Type: text/markdown; charset=utf-8)."
     }
   },
-  "oidcCategory": "OAuth / OIDC",
-  "bridgeCategory": "跨服务桥接",
   "example": "请求示例",
   "meta": {
     "title": "API 文档与 OIDC 发现服务",

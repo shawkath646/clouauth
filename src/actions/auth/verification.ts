@@ -194,20 +194,3 @@ export async function resolveTempSessionStep(
     return { step: "CREDENTIALS", methods: [], error: em };
   }
 }
-
-export async function getTempSessionMethods(
-  tempSessionId: string
-): Promise<{
-  success: boolean;
-  methods?: VerificationMethod[];
-  error?: string;
-}> {
-  const resolved = await resolveTempSessionStep(tempSessionId);
-  if (resolved.step === "METHOD_SELECTION") {
-    return { success: true, methods: resolved.methods };
-  }
-  return {
-    success: false,
-    error: resolved.error || "No verification methods configured.",
-  };
-}

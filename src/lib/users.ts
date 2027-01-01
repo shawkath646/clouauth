@@ -46,9 +46,6 @@ export async function getUser(userId: string): Promise<DBUser | null> {
   }
 }
 
-export const findUserById = getUser;
-export const getUserById = getUser;
-
 export async function getUserByUsername(username: string): Promise<DBUser | null> {
   if (!username) return null;
   const usernameDoc = await db.collection("usernames").doc(username.toLowerCase().trim()).get();
@@ -57,8 +54,6 @@ export async function getUserByUsername(username: string): Promise<DBUser | null
   if (!userId) return null;
   return getUser(userId);
 }
-
-export const findUserByUsername = getUserByUsername;
 
 export async function getUserByEmail(email: string): Promise<DBUser | null> {
   if (!email) return null;
@@ -89,7 +84,6 @@ export async function findEmailRecord(address: string): Promise<DBUserEmail | nu
     verified_on: toNullableDate(d.verified_on),
   };
 }
-export const findEmailByAddress = findEmailRecord;
 
 export async function createUserWithAccount(data: {
   username: string;
@@ -180,7 +174,6 @@ export async function createUserWithAccount(data: {
     updated_on: now.toDate(),
   };
 }
-export const createUser = createUserWithAccount;
 
 export async function updateUser(userId: string, data: Partial<DBUser>): Promise<void> {
   const updatePayload: Record<string, unknown> = {
@@ -227,7 +220,6 @@ export async function updateUserAccountStatus(
     updated_on: Timestamp.now(),
   });
 }
-export const updateAccountStatus = updateUserAccountStatus;
 
 // Subcollections: Emails
 export async function getUserEmails(userId: string): Promise<DBUserEmail[]> {
@@ -311,26 +303,6 @@ export async function verifyUserEmail(userId: string, emailId: string): Promise<
   batch.update(indexRef, { verified: true });
   await batch.commit();
 }
-export const addEmail = addUserEmail;
-export const deleteEmail = deleteUserEmail;
-export const verifyEmail = verifyUserEmail;
-export const getEmails = getUserEmails;
-
-export async function setUserPrimaryEmail(userId: string, emailId: string): Promise<void> {
-  const emails = await getUserEmails(userId);
-  const batch = db.batch();
-
-  for (const email of emails) {
-    const ref = db.collection("users").doc(userId).collection("emails").doc(email.id);
-    const isTarget = email.id === emailId;
-    batch.update(ref, { is_primary: isTarget });
-
-    const indexRef = db.collection("user_emails").doc(email.address.toLowerCase().trim());
-    batch.update(indexRef, { is_primary: isTarget });
-  }
-
-  await batch.commit();
-}
 
 // Subcollections: Phones
 export async function getUserPhones(userId: string): Promise<DBUserPhone[]> {
@@ -348,32 +320,6 @@ export async function getUserPhones(userId: string): Promise<DBUserPhone[]> {
       verified_on: toNullableDate(data.verified_on),
     };
   });
-}
-
-export async function addUserPhone(userId: string, data: { country_code: string; number: string; is_primary?: boolean }): Promise<DBUserPhone> {
-  const phoneId = generateId();
-  const now = Timestamp.now();
-  const phoneData = {
-    id: phoneId,
-    user_id: userId,
-    country_code: data.country_code,
-    number: data.number,
-    verified: false,
-    is_primary: data.is_primary ?? false,
-    added_on: now,
-    verified_on: null,
-  };
-
-  await db.collection("users").doc(userId).collection("phones").doc(phoneId).set(phoneData);
-  return {
-    ...phoneData,
-    added_on: now.toDate(),
-    verified_on: null,
-  };
-}
-
-export async function deleteUserPhone(userId: string, phoneId: string): Promise<void> {
-  await db.collection("users").doc(userId).collection("phones").doc(phoneId).delete();
 }
 
 // Subcollections: Addresses
@@ -406,9 +352,6 @@ export async function addUserAddress(userId: string, data: Omit<DBAddress, "id" 
 export async function updateUserAddress(userId: string, addressId: string, data: Partial<DBAddress>): Promise<void> {
   await db.collection("users").doc(userId).collection("addresses").doc(addressId).update(data);
 }
-export const addAddress = addUserAddress;
-export const updateAddress = updateUserAddress;
-export const getAddresses = getUserAddresses;
 
 // Preferences & Notifications
 export async function getUserPreferences(userId: string): Promise<DBUserPreference> {
@@ -423,7 +366,6 @@ export async function getUserPreferences(userId: string): Promise<DBUserPreferen
     profile_visibility: "public",
   };
 }
-export const getPreferences = getUserPreferences;
 
 export async function updateUserPreferences(userId: string, prefs: Partial<DBUserPreference>): Promise<void> {
   await db.collection("users").doc(userId).update({
@@ -431,7 +373,6 @@ export async function updateUserPreferences(userId: string, prefs: Partial<DBUse
     updated_on: Timestamp.now(),
   });
 }
-export const updatePreferences = updateUserPreferences;
 
 export async function getUserNotifications(userId: string): Promise<DBNotificationPreference> {
   const doc = await db.collection("users").doc(userId).get();
@@ -444,11 +385,4 @@ export async function getUserNotifications(userId: string): Promise<DBNotificati
     login_alerts: true,
     product_updates: true,
   };
-}
-
-export async function updateUserNotifications(userId: string, notifs: Partial<DBNotificationPreference>): Promise<void> {
-  await db.collection("users").doc(userId).update({
-    notifications: notifs,
-    updated_on: Timestamp.now(),
-  });
 }

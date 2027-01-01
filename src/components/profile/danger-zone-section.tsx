@@ -31,17 +31,11 @@ import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/types/i18n.types";
 
 interface DangerZoneSectionProps {
-  username?: string;
-  hasPassword?: boolean;
   locale?: Locale;
   dict: Dictionary<"profile_security">["dangerZone"];
 }
 
 export function DangerZoneSection({
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  username = "",
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  hasPassword = true,
   locale = defaultLocale,
   dict,
 }: DangerZoneSectionProps) {

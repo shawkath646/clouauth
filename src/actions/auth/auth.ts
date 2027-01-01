@@ -181,9 +181,11 @@ export async function processFinalSignIn(
   const cookieStore = await cookies();
 
   if (user.preferences?.theme) {
-    cookieStore.set("theme_pref", user.preferences.theme, {
+    cookieStore.set("theme", user.preferences.theme, {
       path: "/",
       maxAge: 31536000,
+      httpOnly: false,
+      sameSite: "lax",
     });
   }
 

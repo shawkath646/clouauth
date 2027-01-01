@@ -9,9 +9,7 @@
     "name": "الاسم",
     "type": "النوع",
     "required": "مطلوب",
-    "description": "الوصف",
-    "requiredBadge": "مطلوب",
-    "optionalBadge": "اختياري"
+    "description": "الوصف"
   },
   "endpoints": {
     "oidc": {
@@ -100,8 +98,6 @@
       "response": "Raw Markdown document (Content-Type: text/markdown; charset=utf-8)."
     }
   },
-  "oidcCategory": "OAuth / OIDC",
-  "bridgeCategory": "جسر ما بين الخدمات",
   "example": "مثال على الطلب",
   "meta": {
     "title": "توثيق واجهة برمجة التطبيقات و OIDC",

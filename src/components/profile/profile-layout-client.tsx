@@ -30,7 +30,6 @@ export function ProfileLayoutClient({
     if (profile.preferences?.theme) {
       setTheme(profile.preferences.theme);
       document.cookie = `theme=${profile.preferences.theme}; path=/; max-age=31536000; SameSite=Lax`;
-      document.cookie = `theme_pref=${profile.preferences.theme}; path=/; max-age=31536000; SameSite=Lax`;
     }
   }, [profile.preferences?.theme, setTheme]);
 
@@ -51,7 +50,7 @@ export function ProfileLayoutClient({
   ];
 
   // Map sub-routes to parent sections
-  if (["password", "two-factor", "passkeys", "phone", "recovery-email", "backup-codes"].includes(activeSection)) {
+  if (["password", "authenticator", "passkeys", "phone", "recovery-email", "backup-codes"].includes(activeSection)) {
     activeSection = "security";
   } else if (!validSections.includes(activeSection)) {
     activeSection = "profile";

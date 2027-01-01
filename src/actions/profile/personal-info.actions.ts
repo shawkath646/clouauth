@@ -227,12 +227,6 @@ export async function updateProfilePreferences(data: z.infer<typeof preferencesS
     if (validatedData.theme) {
       updateData.theme = validatedData.theme;
       const cookieStore = await cookies();
-      cookieStore.set("theme_pref", validatedData.theme, {
-        path: "/",
-        httpOnly: false,
-        sameSite: "lax",
-        secure: getEnv("NODE_ENV", true) === "production",
-      });
       cookieStore.set("theme", validatedData.theme, {
         path: "/",
         httpOnly: false,

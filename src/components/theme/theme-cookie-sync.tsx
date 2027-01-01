@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 /**
  * Ensures theme synchronization across cookies and UI state.
  * If not logged in (or on initial render), reads theme from cookie.
- * Whenever theme changes, persists it to 'theme' and 'theme_pref' cookies.
+ * Whenever theme changes, persists it to the 'theme' cookie.
  */
 export function ThemeCookieSync() {
   const { theme, setTheme } = useTheme();
@@ -18,8 +18,7 @@ export function ThemeCookieSync() {
 
     if (typeof document === "undefined") return;
 
-    // Check if theme or theme_pref cookie exists
-    const match = document.cookie.match(/(?:^|; )(?:theme|theme_pref)=([^;]*)/);
+    const match = document.cookie.match(/(?:^|; )theme=([^;]*)/);
     const cookieTheme = match ? decodeURIComponent(match[1]) : null;
 
     if (cookieTheme && ["light", "dark", "system"].includes(cookieTheme)) {
@@ -32,7 +31,6 @@ export function ThemeCookieSync() {
   useEffect(() => {
     if (!theme) return;
     document.cookie = `theme=${theme}; path=/; max-age=31536000; SameSite=Lax`;
-    document.cookie = `theme_pref=${theme}; path=/; max-age=31536000; SameSite=Lax`;
   }, [theme]);
 
   return null;

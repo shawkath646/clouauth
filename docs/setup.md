@@ -54,13 +54,17 @@ FIREBASE_CLIENT_X509_CERT_URL="https://www.googleapis.com/robot/v1/metadata/x509
 FIREBASE_UNIVERSE_DOMAIN="googleapis.com"
 FIREBASE_STORAGE_BUCKET="your-project.firebasestorage.app"
 
-# Optional Social OAuth Providers
+# Optional Social & Cloud Drive OAuth Providers
 GOOGLE_CLIENT_ID=""
 GOOGLE_CLIENT_SECRET=""
 GITHUB_CLIENT_ID=""
 GITHUB_CLIENT_SECRET=""
 MICROSOFT_CLIENT_ID=""
 MICROSOFT_CLIENT_SECRET=""
+LINKEDIN_CLIENT_ID=""
+LINKEDIN_CLIENT_SECRET=""
+DROPBOX_CLIENT_ID=""
+DROPBOX_CLIENT_SECRET=""
 
 # Optional Bot Mitigation & Email
 RECAPTCHA_SITE_KEY=""

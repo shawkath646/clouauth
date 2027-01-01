@@ -25,12 +25,12 @@ Accept: application/json
 ```json
 {
   "issuer": "https://auth.clouburstlab.com",
-  "authorization_endpoint": "https://auth.clouburstlab.com/en/authorize",
+  "authorization_endpoint": "https://auth.clouburstlab.com/api/authorize",
   "token_endpoint": "https://auth.clouburstlab.com/api/oauth/token",
   "userinfo_endpoint": "https://auth.clouburstlab.com/api/oauth/userinfo",
   "revocation_endpoint": "https://auth.clouburstlab.com/api/oauth/revoke",
   "introspection_endpoint": "https://auth.clouburstlab.com/api/oauth/introspect",
-  "jwks_uri": "https://auth.clouburstlab.com/api/oauth/jwks.json",
+  "jwks_uri": "https://auth.clouburstlab.com/api/oauth/jwks",
   "response_types_supported": ["code"],
   "response_modes_supported": ["query", "form_post"],
   "subject_types_supported": ["public"],
@@ -44,26 +44,27 @@ Accept: application/json
   "claims_supported": [
     "sub", "iss", "aud", "exp", "iat", "name", "given_name",
     "family_name", "preferred_username", "email", "email_verified",
-    "picture", "phone_number", "nonce", "auth_time"
+    "picture", "nonce", "auth_time"
   ],
   "code_challenge_methods_supported": ["S256"],
   "grant_types_supported": [
     "authorization_code",
     "refresh_token",
     "client_credentials"
-  ]
+  ],
+  "authorization_response_iss_parameter_supported": true
 }
 ```
 
 ---
 
-## 🔑 Human Interaction Routes (`/{lang}/...`)
+## 🔑 Authorization & Consent Flow
 
-### 1. Authorization Endpoint (`/{lang}/authorize`)
-Entry point for OAuth 2.0 / OIDC Authorization Code Flow with PKCE. Clients can initiate authorization in any supported locale (`en`, `bn`, `ko`, `es`, `zh`, `ar`).
+### 1. Authorization Endpoint (`GET /api/authorize`)
+Entry point for OAuth 2.0 / OIDC Authorization Code Flow with PKCE. Validates the request, signs an `auth_request` JWT, and routes the user into the localized sign-in or consent UI (`en`, `bn`, `ko`, `es`, `zh`, `ar`).
 
 ```http
-GET /{lang}/authorize?client_id={CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&scope=openid%20profile%20email&state={STATE}&code_challenge={CHALLENGE}&code_challenge_method=S256 HTTP/1.1
+GET /api/authorize?client_id={CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&scope=openid%20profile%20email&state={STATE}&code_challenge={CHALLENGE}&code_challenge_method=S256&lang=en HTTP/1.1
 Host: auth.clouburstlab.com
 ```
 
@@ -73,16 +74,17 @@ Host: auth.clouburstlab.com
 | `client_id` | `string` | **Yes** | Client ID registered in developer settings |
 | `redirect_uri` | `string` | **Yes** | Exact-match whitelisted callback URL (no wildcards or fragments) |
 | `response_type` | `string` | **Yes** | Must be `code` |
-| `scope` | `string` | No | Space-delimited scopes registered to the client (e.g. `openid profile email offline_access`) |
-| `state` | `string` | **Yes** | Cryptographic CSRF state token |
-| `code_challenge` | `string` | **Yes** | Base64URL-encoded SHA-256 hash of `code_verifier` (RFC 7636) |
-| `code_challenge_method`| `string` | **Yes** | Strictly `S256` (`plain` is rejected per OAuth 2.0 Security BCP 212) |
+| `scope` | `string` | No | Space-delimited scopes registered to the client (default: `openid profile email`) |
+| `state` | `string` | No | Cryptographic CSRF state token (strongly recommended) |
+| `code_challenge` | `string` | Conditional | Base64URL-encoded SHA-256 hash of `code_verifier` (required for public clients and when `pkce_required` is enabled) |
+| `code_challenge_method`| `string` | Conditional | Strictly `S256` (`plain` is rejected per OAuth 2.0 Security BCP 212) |
 | `nonce` | `string` | No | Replay prevention nonce bound to the issued ID token |
+| `lang` | `string` | No | Preferred UI locale (`en`, `bn`, `ko`, `es`, `zh`, `ar`) |
 
 #### Flow Progression
-1. **Unauthenticated User**: Redirected to `/{lang}/signin` with all OAuth query parameters preserved.
-2. **Authenticated User**: Redirected to `/{lang}/consent` with all OAuth query parameters preserved.
-3. **Consent Granted**: Issues an authorization code and redirects back to the client callback:
+1. **Unauthenticated User**: Redirected to `/{lang}/signin?auth_request={SIGNED_JWT}`.
+2. **Authenticated User (Third-Party App without Prior Consent)**: Redirected to `/{lang}/consent?auth_request={SIGNED_JWT}`.
+3. **First-Party App / Existing Consent / Consent Granted**: Issues a single-use authorization code and redirects back to the client callback:
    ```http
    HTTP/1.1 302 Found
    Location: https://yourapp.com/callback?code={AUTHORIZATION_CODE}&state={STATE}&iss=https%3A%2F%2Fauth.clouburstlab.com
@@ -106,7 +108,7 @@ Content-Type: application/x-www-form-urlencoded
 
 #### Flow A: Authorization Code Exchange (with PKCE)
 > [!IMPORTANT]
-> `redirect_uri` is **mandatory** during `authorization_code` exchange and must strictly match the `redirect_uri` used at `/{lang}/authorize`.
+> `redirect_uri` is **mandatory** during `authorization_code` exchange and must strictly match the `redirect_uri` used at `/api/authorize`.
 
 ```bash
 curl -X POST "https://auth.clouburstlab.com/api/oauth/token" \
@@ -280,7 +282,7 @@ Cookie: session_token=...
 ```
 
 ### 3. Asynchronous Email Queue (Internal Services Only)
-Dispatches and manages transactional system emails through the queued retry pipeline. Strictly requires an internal service token (`isInternalService: true`).
+Dispatches and manages transactional system emails through the queued retry pipeline. Supports `GET` (pull), `POST` (enqueue / `mark_complete` / `mark_failed` / `retry` / `dispatch`), `PATCH` (batch status update), and `DELETE` (purge completed or specific IDs). Strictly requires an internal service token (`isInternalService: true`).
 
 ```http
 POST /api/inter-services/v1/email-queue HTTP/1.1
@@ -296,3 +298,16 @@ Content-Type: application/json
   "data": { "browser": "Edge", "ip": "192.168.1.1" }
 }
 ```
+
+### 4. Internal Application Management (Internal Services Only)
+Programmatically list, provision, update, rotate secrets, and delete OAuth applications (defaulting to `is_first_party: true`). Strictly requires `isInternalService: true`.
+
+- `GET /api/inter-services/v1/apps?author_id={USER_ID}&first_party=true` — List registered applications.
+- `POST /api/inter-services/v1/apps` — Provision a new application (`app_id`, `author_id`, `name`, `redirect_uris`, `scopes`, `client_type`, `is_first_party`, `pkce_required`) and return one-time `credentials`.
+- `GET /api/inter-services/v1/apps/{appId}` — Fetch a single application.
+- `PATCH /api/inter-services/v1/apps/{appId}` — Update app metadata or OAuth client configuration.
+- `DELETE /api/inter-services/v1/apps/{appId}` — Delete the application, its OAuth client, consents, and icon.
+- `POST /api/inter-services/v1/apps/{appId}/rotate-secret` — Rotate the Argon2id-hashed client secret for a confidential client.
+
+### 5. Machine-Readable Bridge Documentation
+- `GET /api/inter-services/v1/docs` — Returns the AI/agent-friendly bridge integration guide as `text/markdown` (default) or `application/json` (`Accept: application/json` or `?format=json`).

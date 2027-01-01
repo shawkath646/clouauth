@@ -12,7 +12,6 @@ export function ThemeToggle() {
     const nextTheme = resolvedTheme === "dark" ? "light" : "dark"
     setTheme(nextTheme)
     document.cookie = `theme=${nextTheme}; path=/; max-age=31536000; SameSite=Lax`
-    document.cookie = `theme_pref=${nextTheme}; path=/; max-age=31536000; SameSite=Lax`
     updateProfilePreferences({ theme: nextTheme }).catch(() => { })
   }
 

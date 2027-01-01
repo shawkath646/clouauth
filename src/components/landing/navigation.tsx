@@ -22,7 +22,6 @@ export function Navigation({ locale = defaultLocale, dict }: NavigationProps) {
     const nextTheme = isDark ? "light" : "dark";
     setTheme(nextTheme);
     document.cookie = `theme=${nextTheme}; path=/; max-age=31536000; SameSite=Lax`;
-    document.cookie = `theme_pref=${nextTheme}; path=/; max-age=31536000; SameSite=Lax`;
     updateProfilePreferences({ theme: nextTheme }).catch(() => {});
   };
 
